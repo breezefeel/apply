@@ -675,7 +675,7 @@
   .doc-flow-actions { margin-top: 10px; }
   .doc-roster {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   .doc-roster-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -696,6 +696,28 @@
   .pay-month-chip.is-on { outline: 2px solid #C4A056; outline-offset: 2px; }
   .pay-month-add {
     border-style: dashed; color: var(--mute); font-weight: 700; background: transparent;
+  }
+  .doc-case-report {
+    margin-top: 8px;
+    background: #f4f1ea;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    max-height: 240px;
+    overflow: auto;
+  }
+  .doc-case-report ul { margin: 4px 0 8px; padding-left: 18px; }
+  .doc-case-report b { display: block; margin-top: 4px; }
+  .pay-calc-month {
+    width: 100%;
+    margin: 8px 0 12px;
+    font-size: 16px;
+    font-weight: 800;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border: 1px solid #e2ddd3;
+    background: #fff;
   }
   .pay-month-more {
     width: 100%;
@@ -3035,6 +3057,7 @@
                 <p class="hint" id="docConsultHint">프로그램 등록 1건당 15,000원</p>
               </div>
             </div>
+            <div id="docCaseReport" class="doc-case-report" hidden></div>
             <div class="field">
               <label id="lblDocNet">5. 실입금액</label>
               <button type="button" class="hometax-val" id="docNetVal">—</button>
@@ -3195,6 +3218,18 @@
       </div>
       <button type="button" class="pin-submit" id="docsPinSubmit">확인</button>
       <button type="button" class="pin-cancel" id="docsPinCancel">닫기</button>
+    </div>
+  </div>
+
+  <div class="pin-overlay no-print" id="payCalcOverlay" hidden>
+    <div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="payCalcTitle">
+      <p class="pin-title" id="payCalcTitle">급여 계산</p>
+      <p class="pin-sub" id="payCalcWho"></p>
+      <label for="payCalcMonth">지급연월</label>
+      <input id="payCalcMonth" class="pay-calc-month" type="month">
+      <p class="pin-err" id="payCalcErr" hidden></p>
+      <button type="button" class="pin-submit" id="payCalcGo">집계</button>
+      <button type="button" class="pin-cancel" id="payCalcCancel">닫기</button>
     </div>
   </div>
 
@@ -7357,6 +7392,8 @@
   var docFormEditing = false;
   var docOrigin = null;
   var rosterOlderOpen = {};
+  var payCalcStaff = '';
+  var payCalcBusy = false;
   var docsBound = false;
   var docsWorkMode = 'pay';
   var payerDetailOpen = false;
@@ -7835,6 +7872,7 @@
   function syncCasePayUi() {
     var on = usesCasePay();
     $('docCaseWrap').hidden = !on;
+    if (!on && $('docCaseReport')) $('docCaseReport').hidden = true;
     $('lblDocNet').textContent = on ? '5. 실입금액' : '4. 실입금액';
     $('lblDocTax').textContent = on ? '6. 소득세 / 지방소득세' : '5. 소득세 / 지방소득세';
     $('lblDocAmount').textContent = on ? '7. 총 지급액' : '6. 총 지급액';
@@ -8047,7 +8085,8 @@
       }
       return '<div class="doc-roster-col">' +
         '<button type="button" class="doc-roster-name' + (tab === col.key ? ' active' : '') + '" data-roster-staff="' + col.key + '">' + col.label + '</button>' +
-        '<button type="button" class="pay-month-add" data-add-staff="' + col.key + '">+추가</button>' +
+        '<button type="button" class="pay-month-add" data-add-staff="' + col.key + '">' +
+          ((col.key === 'choi' || col.key === 'sangmin') ? '급여 계산' : '+추가') + '</button>' +
         recent.map(chipHtml_).join('') +
         more +
         '</div>';
@@ -8064,6 +8103,126 @@
     fillPerson(findPerson(d, pid));
     fillPay(findPayIn_(d, d.payerId, pid, ym));
     renderDocsMeta();
+  }
+  function payrollDateLabel_(iso) {
+    var parts = String(iso || '').split('-');
+    var month = parseInt(parts[1], 10);
+    var day = parseInt(parts[2], 10);
+    if (!month || !day) return iso || '';
+    return month + '/' + day;
+  }
+  function clearPayCalcReport_() {
+    var box = $('docCaseReport');
+    if (!box) return;
+    box.innerHTML = '';
+    box.hidden = true;
+  }
+  function renderPayCalcReport_(res) {
+    var box = $('docCaseReport');
+    if (!box) return;
+    var days = (res && res.days) || [];
+    var excluded = (res && res.excluded) || [];
+    var count = res && res.count ? res.count : 0;
+    var unit = caseUnitPrice(payCalcStaff || staffTabOf(), count);
+    var html = '<b>날짜별 건수</b>';
+    if (!days.length) html += '<p>이 달에 집계된 칸이 없습니다.</p>';
+    else {
+      html += '<ul>' + days.map(function (day) {
+        return '<li>' + payrollDateLabel_(day.date) + ' ' + (day.count || 0) + '건</li>';
+      }).join('') + '</ul>';
+    }
+    html += '<p>단가 ' + (unit ? unit.toLocaleString('ko-KR') + '원' : '—') +
+      ' · 합계 ' + count + '건. 프로그램 등록 건수는 직접 입력한 뒤 저장하기를 누르세요.</p>';
+    html += '<b>제외한 칸</b>';
+    if (!excluded.length) html += '<p>제외한 칸이 없습니다.</p>';
+    else {
+      html += '<ul>' + excluded.map(function (row) {
+        var when = payrollDateLabel_(row.date) + (row.time ? ' ' + row.time : '');
+        return '<li>' + escHtml_(when + ' · ' + (row.kind || '') + (row.text ? ' · ' + row.text : '')) + '</li>';
+      }).join('') + '</ul>';
+    }
+    box.innerHTML = html;
+    box.hidden = false;
+  }
+  function openPayCalc(staffKey) {
+    if (staffKey !== 'choi' && staffKey !== 'sangmin') {
+      openNewPay(staffKey);
+      return;
+    }
+    if (!docsUnlocked() || !docsSessionPin) {
+      flashToast('세금 서류 잠금을 먼저 해제해 주세요');
+      openDocsPin();
+      return;
+    }
+    payCalcStaff = staffKey;
+    payCalcBusy = false;
+    if ($('payCalcWho')) $('payCalcWho').textContent = STAFF[staffKey].name;
+    if ($('payCalcMonth')) $('payCalcMonth').value = prevMonthValue();
+    if ($('payCalcErr')) $('payCalcErr').hidden = true;
+    if ($('payCalcGo')) $('payCalcGo').disabled = false;
+    if ($('payCalcOverlay')) $('payCalcOverlay').hidden = false;
+  }
+  function closePayCalc() {
+    payCalcBusy = false;
+    if ($('payCalcGo')) $('payCalcGo').disabled = false;
+    if ($('payCalcOverlay')) $('payCalcOverlay').hidden = true;
+  }
+  function setPayCalcError_(msg) {
+    var err = $('payCalcErr');
+    if (!err) return;
+    err.textContent = msg || '';
+    err.hidden = !msg;
+  }
+  function applyPayCalcResult_(staffKey, ym, res) {
+    var d = loadDocs();
+    d.staffTab = staffKey;
+    applyDocsData(d);
+    docsSel = STAFF[staffKey].id;
+    docFormEditing = true;
+    fillPerson(findPerson(d, docsSel));
+    $('docYearMonth').value = ym;
+    if ($('docTaxYearMonth')) $('docTaxYearMonth').value = ym;
+    $('docPayDate').value = lastDayOfMonth(ym);
+    $('docCaseCount').value = String(res.count || 0);
+    if ($('docConsultCount')) $('docConsultCount').value = '';
+    if (!$('docPayDesc').value) $('docPayDesc').value = '수업 용역';
+    var existing = findPay(d, docsSel, ym);
+    docOrigin = existing ? { pid: docsSel, ym: ym, payerId: d.payerId } : null;
+    applyCasePay();
+    renderDocsMeta();
+    renderPayCalcReport_(res);
+    setDocEditing(true);
+    flashToast('건수를 채웠습니다. 등록 건수를 입력한 뒤 저장하기를 누르세요');
+  }
+  function runPayCalc() {
+    if (payCalcBusy) return;
+    var staffKey = payCalcStaff;
+    if (staffKey !== 'choi' && staffKey !== 'sangmin') return;
+    var ym = ($('payCalcMonth') && $('payCalcMonth').value) || prevMonthValue();
+    if (!ym) {
+      setPayCalcError_('지급연월을 선택해 주세요');
+      return;
+    }
+    if (!docsUnlocked() || !docsSessionPin) {
+      setPayCalcError_('세금 서류 잠금을 먼저 해제해 주세요');
+      return;
+    }
+    payCalcBusy = true;
+    if ($('payCalcGo')) $('payCalcGo').disabled = true;
+    setPayCalcError_('');
+    payrollRequest({ action: 'payrollCountCases', ym: ym, staff: staffKey, writeBack: false }, true).then(function (res) {
+      payCalcBusy = false;
+      if ($('payCalcGo')) $('payCalcGo').disabled = false;
+      if (!$('payCalcOverlay') || $('payCalcOverlay').hidden) return;
+      var message = (res && res.message) ? String(res.message) : '';
+      if (!res || res.ok === false) {
+        if (/unknown action/i.test(message)) setPayCalcError_('스케줄 집계 서버 기능이 아직 배포되지 않았습니다');
+        else setPayCalcError_(message || '스케줄 집계에 실패했습니다');
+        return;
+      }
+      closePayCalc();
+      applyPayCalcResult_(staffKey, ym, res);
+    });
   }
   function openNewPay(staffKey) {
     var d = loadDocs();
@@ -8864,7 +9023,12 @@
         return;
       }
       var add = e.target.closest('[data-add-staff]');
-      if (add) { openNewPay(add.getAttribute('data-add-staff')); return; }
+      if (add) {
+        var addKey = add.getAttribute('data-add-staff');
+        if (addKey === 'choi' || addKey === 'sangmin') openPayCalc(addKey);
+        else openNewPay(addKey);
+        return;
+      }
       var open = e.target.closest('[data-open-pid]');
       if (open) {
         openSavedPay(
@@ -9025,7 +9189,7 @@
       btn.textContent = '—';
       btn.dataset.copy = '';
     }
-    ['docsPrintSheet', 'docSimpleFill', 'docWithholdFill', 'docWetaxFill'].forEach(function (id) {
+    ['docsPrintSheet', 'docSimpleFill', 'docWithholdFill', 'docWetaxFill', 'docCaseReport'].forEach(function (id) {
       var el = $(id);
       if (el) el.innerHTML = '';
     });
@@ -13578,6 +13742,11 @@
   document.getElementById('unbookedBody').addEventListener('click', onUnbookedBodyClick_);
   $('docsPinCancel').addEventListener('click', closeDocsPin);
   $('docsPinSubmit').addEventListener('click', submitDocsPin);
+  if ($('payCalcCancel')) $('payCalcCancel').addEventListener('click', closePayCalc);
+  if ($('payCalcGo')) $('payCalcGo').addEventListener('click', runPayCalc);
+  if ($('payCalcOverlay')) $('payCalcOverlay').addEventListener('click', function (e) {
+    if (e.target.id === 'payCalcOverlay') closePayCalc();
+  });
   $('docsPinOverlay').addEventListener('click', function (e) {
     if (e.target.id === 'docsPinOverlay') closeDocsPin();
   });
