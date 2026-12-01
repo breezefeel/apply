@@ -92,6 +92,14 @@ function payrollNameMasked_(name) {
   return false;
 }
 
+function payrollPersonKey_(name) {
+  var text = String(name || '').replace(/\s+/g, ' ').trim();
+  if (!text || text === '〃') return '';
+  text = text.split(/\n/)[0].trim();
+  text = text.replace(/\s*\d{2,3}-?\d{3,4}-?\d{4}\s*/g, '').trim();
+  return text;
+}
+
 function payrollCellKind_(name, session) {
   var nameText = String(name || '').replace(/\s+/g, ' ').trim();
   var sessionText = String(session || '').replace(/\s+/g, ' ').trim();
@@ -142,6 +150,7 @@ function countPayrollSlots_(slots, staff, date) {
         if (firstMin != null && nextMin != null && nextMin - firstMin === 30) second = slots[i + 1];
         else if (firstMin == null && nextMin == null) second = slots[i + 1];
         else if (nextKind.ditto) second = slots[i + 1];
+        else if (payrollPersonKey_(first.name) && payrollPersonKey_(first.name) === payrollPersonKey_(slots[i + 1].name)) second = slots[i + 1];
       }
       var firstKind = payrollCellKind_(first.name, first.session);
       var secondKind = second ? payrollCellKind_(second.name, second.session) : { empty: true };
@@ -342,9 +351,14 @@ function payrollCountFromGrid_(values, ym, staff) {
   var key = payrollStaffKey_(staff);
   var parsed = parsePayrollScheduleGrid_(values, ym);
   var blocks = [];
+  var monthPrefix = String(ym || '').slice(0, 7) + '-';
   var i;
   for (i = 0; i < parsed.days.length; i++) {
-    if (parsed.days[i].staff === key) blocks.push(parsed.days[i]);
+    if (parsed.days[i].staff !== key) continue;
+    // 같은 탭 오른쪽에 붙은 다음 달 칸은 제외
+    var blockDate = String(parsed.days[i].date || '');
+    if (blockDate && blockDate.indexOf(monthPrefix) !== 0) continue;
+    blocks.push(parsed.days[i]);
   }
   var counted = countPayrollDays_(blocks, key);
   return {

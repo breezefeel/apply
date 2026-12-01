@@ -976,6 +976,23 @@
   .field input:focus, .field select:focus, .field textarea:focus {
     outline: 2px solid var(--gold); border-color: var(--gold); background: #fff;
   }
+  .field input[type="date"],
+  .field input[type="month"],
+  .field input[type="time"],
+  .field input[type="datetime-local"],
+  .pay-calc-month {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .field input[type="month"],
+  .pay-calc-month {
+    text-align: center;
+  }
 
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
