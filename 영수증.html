@@ -609,7 +609,7 @@
   }
   .pin-title { font-size: 18px; font-weight: 800; letter-spacing: -.03em; }
   .pin-sub { font-size: 12.5px; color: var(--mute); font-weight: 600; margin: 4px 0 14px; }
-  .pin-dots { display: flex; justify-content: center; gap: 10px; margin-bottom: 14px; }
+  .pin-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
   .pin-dots span {
     width: 12px; height: 12px; border-radius: 50%;
     border: 2px solid #cfc6b6; background: #fff;
@@ -625,6 +625,11 @@
   }
   .pin-pad button:active { background: #e8e2d4; }
   .pin-pad button.ghost { background: transparent; font-size: 14px; }
+  .pin-submit {
+    width: 100%; margin-top: 12px; border: 0; background: var(--ink); color: #fff;
+    font-size: 15px; font-weight: 800; height: 46px; border-radius: 12px; cursor: pointer;
+  }
+  .pin-submit:disabled { opacity: .55; cursor: default; }
   .pin-cancel {
     margin-top: 10px; border: 0; background: transparent;
     color: var(--mute); font-size: 13px; font-weight: 800; cursor: pointer;
@@ -3171,7 +3176,7 @@
   <div class="pin-overlay no-print" id="docsPinOverlay" hidden>
     <div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="docsPinTitle">
       <p class="pin-title" id="docsPinTitle">세금 서류</p>
-      <p class="pin-sub">비밀번호 4자리를 누르세요</p>
+      <p class="pin-sub">비밀번호를 누르고 확인을 누르세요</p>
       <div class="pin-dots" id="docsPinDots"><span></span><span></span><span></span><span></span></div>
       <p class="pin-err" id="docsPinErr" hidden>비밀번호가 다릅니다</p>
       <div class="pin-pad" id="docsPinPad">
@@ -3188,6 +3193,7 @@
         <button type="button" data-k="0">0</button>
         <button type="button" class="ghost" data-k="del">←</button>
       </div>
+      <button type="button" class="pin-submit" id="docsPinSubmit">확인</button>
       <button type="button" class="pin-cancel" id="docsPinCancel">닫기</button>
     </div>
   </div>
@@ -7340,8 +7346,13 @@
   }
   var DOCS_STORE = 'receipt-docs-v3';
   var DOCS_STORE_OLD = 'receipt-docs-v2';
-  var DOCS_PIN = '3645';
+  var STAFF_DOCS_URL = 'https://zjjziazvnhbkyygrtoxs.supabase.co/functions/v1/staff-docs';
+  var STAFF_DOCS_IDS = ['p-choi', 'p-sangmin'];
   var PAYROLL_API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
+  var staffDocsCache = {};
+  var docsSessionPin = '';
+  var docsPinBusy = false;
+  var payrollPendingDocs = null;
   var docsSel = '';
   var docFormEditing = false;
   var docOrigin = null;
@@ -7391,10 +7402,8 @@
     }
   };
   var STAFF = {
-    choi: { id: 'p-choi', tab: '최진옥', name: '최진옥', role: 'instructor', rrn: '8106091566810', phone: '010-8869-6056', bank: '기업은행', account: '05210502202011' },
-    sangmin: { id: 'p-sangmin', tab: '이상민', name: '이상민', role: 'instructor', rrn: '8401031151618', phone: '010-9178-5716', bank: '카카오뱅크', account: '3333055711957' },
-    youngim: { id: 'p-youngim', tab: '이영임', name: '이영임', role: 'other', rrn: '5810122243113', phone: '', bank: '신한은행', account: '110564827019' },
-    yuju: { id: 'p-yuju', tab: '이유주', name: '이유주', role: 'promo', rrn: '9202082063122', phone: '010-9518-7785', bank: '하나은행', account: '46091064623907' }
+    choi: { id: 'p-choi', tab: '최진옥', name: '최진옥', role: 'instructor' },
+    sangmin: { id: 'p-sangmin', tab: '이상민', name: '이상민', role: 'instructor' }
   };
   var TREE_PAY_SEED = [
     { pid: 'p-youngim', ym: '2026-07', date: '2026-07-31', amount: 800000, desc: '7월 급여 (힐링트리)' },
@@ -7443,12 +7452,80 @@
   function otherPeople(d) {
     return docsPeople(d).filter(function (p) { return !isStaffId(p.id); });
   }
+  function staffSecret(id) {
+    return (id && staffDocsCache[id]) || null;
+  }
+  function rememberStaffDocs(list) {
+    staffDocsCache = {};
+    (list || []).forEach(function (row) {
+      if (!row || !row.id) return;
+      staffDocsCache[row.id] = {
+        rrn: row.rrn || '',
+        phone: row.phone || '',
+        bank: row.bank || '',
+        account: row.account || ''
+      };
+    });
+  }
+  function clearStaffDocsSession() {
+    staffDocsCache = {};
+    docsSessionPin = '';
+  }
+  function holdsStaffSecret(id) {
+    return id === 'p-yuju' || id === 'p-youngim' || isStaffId(id);
+  }
+  function blankStaffSecretFields(p) {
+    if (!p || !holdsStaffSecret(p.id)) return false;
+    var changed = false;
+    ['rrn', 'phone', 'bank', 'account'].forEach(function (key) {
+      if (!(key in p)) return;
+      changed = true;
+      delete p[key];
+    });
+    return changed;
+  }
+  function stripStaffSecrets(d) {
+    if (!d) return false;
+    var changed = false;
+    docsPeople(d).forEach(function (p) {
+      if (blankStaffSecretFields(p)) changed = true;
+    });
+    if (d.buckets) {
+      ['tree', 'incheon', 'other'].forEach(function (k) {
+        var b = d.buckets[k];
+        if (!b || !Array.isArray(b.people)) return;
+        b.people.forEach(function (p) {
+          if (blankStaffSecretFields(p)) changed = true;
+        });
+      });
+    }
+    return changed;
+  }
+  function viewPerson(p) {
+    if (!p) return p;
+    var sec = staffSecret(p.id);
+    if (sec) {
+      return Object.assign({}, p, {
+        rrn: sec.rrn || '',
+        phone: sec.phone || '',
+        bank: sec.bank || '',
+        account: sec.account || ''
+      });
+    }
+    if (holdsStaffSecret(p.id)) {
+      var blank = Object.assign({}, p);
+      delete blank.rrn;
+      delete blank.phone;
+      delete blank.bank;
+      delete blank.account;
+      return blank;
+    }
+    return p;
+  }
   function staffPerson(def) {
     return {
       id: def.id,
       name: def.name,
-      rrn: def.rrn || '',
-      phone: def.phone || '',
       role: def.role,
       job: ROLE_JOB[def.role] || ROLE_JOB.instructor,
       memo: def.memo || ''
@@ -7477,8 +7554,6 @@
         changed = true;
       } else {
         found.name = def.name;
-        if (!found.rrn && def.rrn) { found.rrn = def.rrn; changed = true; }
-        if (!found.phone && def.phone) { found.phone = def.phone; changed = true; }
         if (!found.role) found.role = def.role;
         if (!found.job) found.job = ROLE_JOB[def.role];
       }
@@ -7494,6 +7569,7 @@
       d.staffTab = 'choi';
       changed = true;
     }
+    if (stripStaffSecrets(d)) changed = true;
     return changed;
   }
 
@@ -7530,6 +7606,7 @@
     return d;
   }
   function saveDocs(d) {
+    stripStaffSecrets(d);
     d.savedAt = Date.now();
     localStorage.setItem(DOCS_STORE, JSON.stringify(d));
     schedulePayrollSheetSave(d);
@@ -7548,7 +7625,10 @@
     }
   }
   function payrollRequest(payload, forcePost) {
-    var body = JSON.stringify(Object.assign({ pin: DOCS_PIN }, payload));
+    if (!docsUnlocked() || !docsSessionPin) {
+      return Promise.resolve({ ok: false, message: '세금 서류 잠금을 먼저 해제해 주세요' });
+    }
+    var body = JSON.stringify(Object.assign({ pin: docsSessionPin }, payload));
     var usePost = !!forcePost || encodeURIComponent(body).length > 1800;
     var req = usePost
       ? fetch(PAYROLL_API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: body })
@@ -7602,8 +7682,22 @@
     });
   }
   function schedulePayrollSheetSave(d) {
+    payrollPendingDocs = d;
     clearTimeout(payrollSaveTimer);
-    payrollSaveTimer = setTimeout(function () { pushPayrollToSheet(d); }, 600);
+    payrollSaveTimer = setTimeout(function () {
+      payrollSaveTimer = null;
+      var pending = payrollPendingDocs;
+      payrollPendingDocs = null;
+      if (pending) pushPayrollToSheet(pending);
+    }, 600);
+  }
+  function flushPayrollSheetSave() {
+    if (!payrollSaveTimer) return;
+    clearTimeout(payrollSaveTimer);
+    payrollSaveTimer = null;
+    var pending = payrollPendingDocs;
+    payrollPendingDocs = null;
+    if (pending) pushPayrollToSheet(pending);
   }
   function parseDocsPayload(raw) {
     if (!raw || typeof raw !== 'object' || !raw.buckets) return null;
@@ -7617,6 +7711,7 @@
     return raw;
   }
   function applyDocsData(d) {
+    stripStaffSecrets(d);
     localStorage.setItem(DOCS_STORE, JSON.stringify(d));
   }
   function docsBucket(d) { return d.buckets[d.payerId] || d.buckets.tree; }
@@ -7752,8 +7847,10 @@
   function currentStaffBank() {
     var tab = staffTabOf();
     var s = STAFF[tab];
-    if (!s || !s.account) return null;
-    return { bank: s.bank || '', account: String(s.account).replace(/\D/g, '') };
+    if (!s) return null;
+    var sec = staffSecret(s.id);
+    if (!sec || !sec.account) return null;
+    return { bank: sec.bank || '', account: String(sec.account).replace(/\D/g, '') };
   }
   function syncAccountUi() {
     var wrap = $('docAccountWrap');
@@ -7785,8 +7882,7 @@
     var m = payMonthShort() || '이번 달';
     var personal = {
       choi: { who: '최진옥', text: '형, ' + m + ' 한달 수고 많으셨습니다~ ㅎ' },
-      sangmin: { who: '이상민', text: m + '도 수고 많았어 ^^' },
-      yuju: { who: '이유주', text: m + '도 수고 많았습니다 :)' }
+      sangmin: { who: '이상민', text: m + '도 수고 많았어 ^^' }
     };
     var lines = [];
     var mine = personal[staffTabOf()];
@@ -7918,8 +8014,6 @@
     var cols = [
       { key: 'choi', label: STAFF.choi.name, pid: STAFF.choi.id },
       { key: 'sangmin', label: STAFF.sangmin.name, pid: STAFF.sangmin.id },
-      { key: 'yuju', label: STAFF.yuju.name, pid: STAFF.yuju.id },
-      { key: 'youngim', label: STAFF.youngim.name, pid: STAFF.youngim.id },
       { key: 'other', label: '기타', pid: '' }
     ];
     el.innerHTML = cols.map(function (col) {
@@ -8155,7 +8249,7 @@
   function renderStaffTabs() {
     var d = loadDocs();
     var tab = d.staffTab || 'choi';
-    var ids = ['choi', 'sangmin', 'yuju', 'youngim', 'other'];
+    var ids = ['choi', 'sangmin', 'other'];
     $('docStaffTabs').innerHTML = ids.map(function (id) {
       var label = id === 'other' ? '기타' : STAFF[id].tab;
       return '<button type="button" class="org-tab' + (tab === id ? ' active' : '') + '" data-staff="' + id + '">' + label + '</button>';
@@ -8256,7 +8350,7 @@
     taxBucket(d).pays.forEach(function (pay) {
       if (pay.ym !== ym) return;
       var tax = withholdOf(pay.amount || 0);
-      var person = findPerson(d, pay.pid) || {};
+      var person = viewPerson(findPerson(d, pay.pid)) || {};
       rows.push({
         pid: pay.pid,
         name: person.name || personNameOf(d, pay.pid) || '(이름 없음)',
@@ -8274,7 +8368,7 @@
     if (taxPayerIdOf(d) === d.payerId && docsSel && parseAmount($('docAmount').value) > 0) {
       var draft = currentPayDraft();
       if (draft.ym === ym && !findPay(d, docsSel, ym) && !seen[docsSel]) {
-        var dp = findPerson(d, docsSel) || {};
+        var dp = viewPerson(findPerson(d, docsSel)) || {};
         rows.push({
           pid: docsSel,
           name: dp.name || personNameOf(d, docsSel) || ($('docName') && $('docName').value.trim()) || '(이름 없음)',
@@ -8446,6 +8540,7 @@
       '기한 내 미제출·사실과 다른 제출은 지급액의 <strong>0.25%</strong> 가산세입니다.';
   }
   function rowFor(person, pay, payer) {
+    person = viewPerson(person) || {};
     var tax = withholdOf(pay.amount || 0);
     return [
       pay.ym || '',
@@ -8489,11 +8584,12 @@
   }
   function buildPrintHtml(peopleRows, payer, ym) {
     var body = peopleRows.map(function (r) {
-      return '<h2 style="font-size:16px;margin:18px 0 8px;">' + r.person.name + ' · ' + (ROLE_LABEL[r.person.role] || '') + '</h2>' +
+      var person = viewPerson(r.person) || {};
+      return '<h2 style="font-size:16px;margin:18px 0 8px;">' + (person.name || '') + ' · ' + (ROLE_LABEL[person.role] || '') + '</h2>' +
         '<table><tbody>' +
-        '<tr><th>주민등록번호</th><td>' + formatRrn(r.person.rrn) + '</td></tr>' +
-        '<tr><th>연락처</th><td>' + (r.person.phone || '—') + '</td></tr>' +
-        '<tr><th>업종</th><td>' + (r.person.job || '—') + '</td></tr>' +
+        '<tr><th>주민등록번호</th><td>' + formatRrn(person.rrn) + '</td></tr>' +
+        '<tr><th>연락처</th><td>' + (person.phone || '—') + '</td></tr>' +
+        '<tr><th>업종</th><td>' + (person.job || '—') + '</td></tr>' +
         '<tr><th>지급연월</th><td>' + (r.pay.ym || '') + '</td></tr>' +
         (r.pay.cases ? '<tr><th>총 회원 건수</th><td>' + r.pay.cases + '건</td></tr>' : '') +
         (r.pay.consults ? '<tr><th>상담 성공 건수</th><td>' + r.pay.consults + '건 × 15,000원</td></tr>' : '') +
@@ -8547,12 +8643,13 @@
     setDocEditing(docFormEditing);
   }
   function fillPerson(p) {
-    $('docRole').value = (p && p.role) || 'instructor';
-    $('docName').value = (p && p.name) || '';
-    $('docRrn').value = formatRrn(p && p.rrn);
-    $('docPhone').value = formatPhone((p && p.phone) || '');
-    $('docJob').value = (p && p.job) || ROLE_JOB[$('docRole').value];
-    $('docMemo').value = (p && p.memo) || '';
+    var shown = viewPerson(p) || {};
+    $('docRole').value = shown.role || 'instructor';
+    $('docName').value = shown.name || '';
+    $('docRrn').value = formatRrn(shown.rrn);
+    $('docPhone').value = formatPhone(shown.phone || '');
+    $('docJob').value = shown.job || ROLE_JOB[$('docRole').value];
+    $('docMemo').value = shown.memo || '';
   }
   function fillPay(pay) {
     var ym = (pay && pay.ym) || $('docYearMonth').value || prevMonthValue();
@@ -8913,11 +9010,33 @@
   }
   var docsUnlockedNow = false;
   var docsPinBuf = '';
+  var PIN_DOT_PLACEHOLDERS = 4;
+  var PIN_ENTRY_LIMIT = 64;
   function docsUnlocked() {
     return docsUnlockedNow === true;
   }
+  function clearVisibleStaffSecrets() {
+    if ($('docRrn')) $('docRrn').value = '';
+    if ($('docPhone')) $('docPhone').value = '';
+    var wrap = $('docAccountWrap');
+    var btn = $('docAccountVal');
+    if (wrap) wrap.hidden = true;
+    if (btn) {
+      btn.textContent = '—';
+      btn.dataset.copy = '';
+    }
+    ['docsPrintSheet', 'docSimpleFill', 'docWithholdFill', 'docWetaxFill'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.innerHTML = '';
+    });
+  }
   function setDocsUnlocked(on) {
+    if (!on) flushPayrollSheetSave();
     docsUnlockedNow = !!on;
+    if (!on) {
+      clearStaffDocsSession();
+      clearVisibleStaffSecrets();
+    }
     try {
       if (!on) sessionStorage.removeItem('rmDocsUnlock');
     } catch (e) {}
@@ -8945,15 +9064,29 @@
       $('headDocsBtn').classList.remove('active');
     }
   }
+  function setDocsPinError(msg) {
+    var err = $('docsPinErr');
+    if (!err) return;
+    err.textContent = msg || '';
+    err.hidden = !msg;
+  }
   function renderPinDots() {
+    var box = $('docsPinDots');
+    if (!box) return;
     var n = docsPinBuf.length;
-    Array.prototype.forEach.call($('docsPinDots').children, function (el, i) {
+    var need = Math.max(PIN_DOT_PLACEHOLDERS, n);
+    while (box.children.length < need) box.appendChild(document.createElement('span'));
+    while (box.children.length > need) box.removeChild(box.lastChild);
+    Array.prototype.forEach.call(box.children, function (el, i) {
       el.classList.toggle('on', i < n);
     });
   }
   function openDocsPin() {
     docsPinBuf = '';
-    $('docsPinErr').hidden = true;
+    docsPinBusy = false;
+    var submitBtn = $('docsPinSubmit');
+    if (submitBtn) submitBtn.disabled = false;
+    setDocsPinError('');
     renderPinDots();
     $('docsPinOverlay').hidden = false;
     document.body.style.overflow = 'hidden';
@@ -8964,15 +9097,48 @@
     document.body.style.overflow = '';
   }
   function submitDocsPin() {
-    if (docsPinBuf === DOCS_PIN) {
-      setDocsUnlocked(true);
-      closeDocsPin();
-      setAppTab('docs');
+    var pin = docsPinBuf;
+    if (docsPinBusy) return;
+    if (!pin) {
+      setDocsPinError('비밀번호를 입력해 주세요');
       return;
     }
-    docsPinBuf = '';
-    renderPinDots();
-    $('docsPinErr').hidden = false;
+    docsPinBusy = true;
+    var submitBtn = $('docsPinSubmit');
+    if (submitBtn) submitBtn.disabled = true;
+    setDocsPinError('');
+    fetch(STAFF_DOCS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin: pin, ids: STAFF_DOCS_IDS.slice() })
+    }).then(function (res) {
+      if (res.status === 401) return { error: 'pin' };
+      if (res.status === 429) return { error: 'rate' };
+      if (!res.ok) return { error: 'fail' };
+      return res.json().then(function (data) {
+        return { ok: true, data: data || {} };
+      }, function () { return { error: 'fail' }; });
+    }).catch(function () {
+      return { error: 'net' };
+    }).then(function (result) {
+      docsPinBusy = false;
+      if (submitBtn) submitBtn.disabled = false;
+      if (!$('docsPinOverlay') || $('docsPinOverlay').hidden) return;
+      if (result && result.ok) {
+        rememberStaffDocs(result.data && result.data.staff);
+        docsSessionPin = pin;
+        setDocsUnlocked(true);
+        closeDocsPin();
+        setAppTab('docs');
+        return;
+      }
+      docsPinBuf = '';
+      renderPinDots();
+      if (result && result.error === 'rate') setDocsPinError('시도가 너무 많습니다. 잠시 후 다시 입력해 주세요.');
+      else if (result && result.error === 'net') setDocsPinError('서버에 연결하지 못했습니다. 네트워크를 확인한 뒤 다시 입력해 주세요.');
+      else if (result && result.error === 'fail') setDocsPinError('서류를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+      else setDocsPinError('비밀번호가 다릅니다');
+    });
   }
   var UNBOOKED_EST_SEC = 20;
   var UNBOOKED_TIMEOUT_MS = 60000;
@@ -13411,38 +13577,39 @@
   document.getElementById('btnUnbookedRefresh').addEventListener('click', startUnbookedCheck_);
   document.getElementById('unbookedBody').addEventListener('click', onUnbookedBodyClick_);
   $('docsPinCancel').addEventListener('click', closeDocsPin);
+  $('docsPinSubmit').addEventListener('click', submitDocsPin);
   $('docsPinOverlay').addEventListener('click', function (e) {
     if (e.target.id === 'docsPinOverlay') closeDocsPin();
   });
   $('docsPinPad').addEventListener('click', function (e) {
     var b = e.target.closest('button');
-    if (!b) return;
+    if (!b || docsPinBusy) return;
     var k = b.getAttribute('data-k');
-    $('docsPinErr').hidden = true;
+    setDocsPinError('');
     if (k === 'clear') { docsPinBuf = ''; renderPinDots(); return; }
     if (k === 'del') { docsPinBuf = docsPinBuf.slice(0, -1); renderPinDots(); return; }
-    if (docsPinBuf.length >= 4) return;
+    if (!/^[0-9]$/.test(k || '')) return;
+    if (docsPinBuf.length >= PIN_ENTRY_LIMIT) return;
     docsPinBuf += k;
     renderPinDots();
-    if (docsPinBuf.length === 4) submitDocsPin();
   });
   document.addEventListener('keydown', function (e) {
-    if ($('docsPinOverlay').hidden) return;
+    if ($('docsPinOverlay').hidden || docsPinBusy) return;
     if (e.key === 'Escape') { closeDocsPin(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); submitDocsPin(); return; }
     if (e.key === 'Backspace') {
       e.preventDefault();
       docsPinBuf = docsPinBuf.slice(0, -1);
-      $('docsPinErr').hidden = true;
+      setDocsPinError('');
       renderPinDots();
       return;
     }
     if (/^[0-9]$/.test(e.key)) {
       e.preventDefault();
-      $('docsPinErr').hidden = true;
-      if (docsPinBuf.length >= 4) return;
+      setDocsPinError('');
+      if (docsPinBuf.length >= PIN_ENTRY_LIMIT) return;
       docsPinBuf += e.key;
       renderPinDots();
-      if (docsPinBuf.length === 4) submitDocsPin();
     }
   });
   $('consultBranchChips').addEventListener('click', function (e) {
