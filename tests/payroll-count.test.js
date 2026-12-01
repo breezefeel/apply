@@ -14,7 +14,7 @@ assert.ok(start !== -1 && end > start, '집계 함수 구간이 있어야 한다
 const source = sourceText.slice(start + startMark.length, end);
 const api = new Function(
   source +
-    '\nreturn { payrollMonthTabNames_, payrollStaffKey_, countPayrollSlots_, parsePayrollScheduleGrid_, payrollCountFromGrid_, payrollWriteBackCells_, countPayrollDays_ };'
+    '\nreturn { payrollMonthTabNames_, payrollStaffKey_, payrollPersonKey_, countPayrollSlots_, parsePayrollScheduleGrid_, payrollCountFromGrid_, payrollWriteBackCells_, countPayrollDays_ };'
 )();
 
 assert.deepStrictEqual(api.payrollMonthTabNames_('2026-11'), ['26-11월', '26-11월']);
@@ -67,6 +67,24 @@ const manualNumber = api.countPayrollSlots_([
 ], 'sangmin', '2026-11-04');
 assert.strictEqual(manualNumber.count, 1, '이름 칸의 숫자는 건수로 세지 않는다');
 
+const sameNamePair = api.countPayrollSlots_([
+  slot('18:00', '김현지', ''),
+  slot('', '김현지', ''),
+  slot('', '이재범', '31/30'),
+  slot('21:00', '이재범', '')
+], 'choi', '2026-11-18');
+assert.strictEqual(sameNamePair.count, 2, '같은 이름이 이어지면 〃 없이도 한 쌍으로 센다');
+
+assert.strictEqual(api.payrollPersonKey_('김현지 010-0000-0000'), '김현지');
+assert.strictEqual(api.payrollPersonKey_('김현지\n010-0000-0000'), '김현지');
+const sameNameWithPhone = api.countPayrollSlots_([
+  slot('18:00', '김현지 010-0000-0000', ''),
+  slot('', '김현지\n010-0000-0000', ''),
+  slot('', '이재범 010-0000-0000', '31/30'),
+  slot('21:00', '이재범', '')
+], 'choi', '2026-11-18');
+assert.strictEqual(sameNameWithPhone.count, 2, '이름 칸의 전화번호는 같은 사람으로 묶는다');
+
 function sampleGrid() {
   return [
     ['', '11/2', '', '', '', '', '', '11/3', '', '', '', '', ''],
@@ -102,6 +120,23 @@ assert.strictEqual(sangminGrid.count, 3, '회원C, 회원D, 체험단');
 assert.ok(sangminGrid.excluded.some(function (row) { return row.kind === '이름 없음'; }));
 assert.ok(sangminGrid.excluded.some(function (row) { return row.kind === '노쇼'; }));
 
+function novemberTabWithNextMonth() {
+  return [
+    ['', '11/2', '', '12/1', ''],
+    ['시간', '최진옥', '회차', '최진옥', '회차'],
+    ['10:00', '회원A', '', '회원B', ''],
+    ['10:30', '〃', '', '〃', ''],
+    ['취소/변경', '', '', '', '']
+  ];
+}
+const novemberOnly = api.payrollCountFromGrid_(novemberTabWithNextMonth(), '2026-11', 'choi');
+assert.strictEqual(novemberOnly.count, 1, '11월 탭 오른쪽의 12월 칸은 11월 집계에서 뺀다');
+assert.deepStrictEqual(novemberOnly.days, [{ date: '2026-11-02', count: 1 }]);
+assert.ok(!novemberOnly.days.some(function (day) { return String(day.date).indexOf('2026-12') === 0; }));
+const decemberOnly = api.payrollCountFromGrid_(novemberTabWithNextMonth(), '2026-12', 'choi');
+assert.strictEqual(decemberOnly.count, 1, '12월로 집계하면 12월 칸만 센다');
+assert.deepStrictEqual(decemberOnly.days, [{ date: '2026-12-01', count: 1 }]);
+
 const november = [];
 for (let row = 0; row < 162; row++) november.push(['']);
 [30, 63, 96, 129, 162].forEach(function (line) {
@@ -115,5 +150,9 @@ assert.ok(receipt.indexOf("action: 'payrollCountCases'") >= 0);
 assert.ok(receipt.indexOf('writeBack: false') >= 0);
 assert.ok(receipt.indexOf('스케줄 집계 서버 기능이 아직 배포되지 않았습니다') >= 0);
 assert.ok(receipt.indexOf("? '급여 계산' : '+추가'") >= 0);
+assert.ok(receipt.indexOf('input[type="month"]') >= 0);
+assert.ok(receipt.indexOf('-webkit-appearance: none;') >= 0);
+assert.ok(receipt.indexOf('appearance: none;') >= 0);
+assert.ok(receipt.indexOf('.pay-calc-month {\n    text-align: center;') >= 0);
 
 console.log('ok payroll-count');
