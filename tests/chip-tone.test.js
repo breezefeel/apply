@@ -92,8 +92,11 @@ assert.match(
 );
 assert.doesNotMatch(html, /\.member-chip\.absent[^{]*\{[^}]*background:\s*#fee2e2/);
 assert.match(html, /\.member-chip\.absent\.on\s*\{[^}]*box-shadow:/);
-assert.match(html, /\.member-chip\.absent\.done \.chip-name\s*\{[^}]*text-decoration:\s*line-through/);
-assert.match(html, /\.member-chip\.done \.chip-name\s*\{[^}]*text-decoration:\s*line-through/);
+assert.match(html, /\.member-chip\.attended \.time-tag,\s*\n\s*\.member-chip\.attended \.chip-name\s*\{[^}]*text-decoration:\s*line-through/);
+assert.doesNotMatch(html, /function memberChipRatioOverPaid_/);
+assert.doesNotMatch(html, /\.member-chip\.absent\.done \.chip-name\s*\{[^}]*text-decoration:\s*line-through/);
+assert.doesNotMatch(html, /\.member-chip\.done \.chip-name\s*\{[^}]*text-decoration:\s*line-through/);
+assert.doesNotMatch(html, /\.member-chip \.sess\.sess-note\s*\{[^}]*text-decoration:\s*line-through/);
 assert.match(html, /memberChipToneClassFromSess_\(sessRaw/);
 assert.doesNotMatch(source, /text-decoration/);
 
