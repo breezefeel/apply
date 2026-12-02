@@ -89,18 +89,20 @@
   .chip-sep { color: #c4bbaa; font-weight: 700; line-height: 1; }
   #headLinkBtn.active,
   #headDocsBtn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
-  .offer-nav { margin-bottom: 12px; }
-  #offerNav .app-tab {
-    background: #e7eef8;
-    border-color: #c5d2e6;
-    color: #1c3f73;
+  .nav-level { margin: 0 0 12px; }
+  .nav-level-label {
+    display: block;
+    margin: 0 2px 5px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .08em;
+    color: var(--mute);
   }
-  #offerNav .app-tab.active {
-    background: #1c3f73;
-    border-color: #1c3f73;
-    color: #fff;
-  }
-  body:not(.mode-plan) #offerNav { display: none; }
+  .nav-level-app { margin-bottom: 10px; }
+  .nav-level-offer { margin-bottom: 14px; }
+  .nav-level-part { margin-bottom: 8px; }
+  body:not(.mode-plan) #offerNav,
+  body:not(.mode-plan) #offerNavWrap { display: none; }
   #priceBranchChips { display: none; }
   body.mode-consult #pageSub,
   body.mode-links #pageSub,
@@ -112,21 +114,56 @@
 
   .app-tabs {
     display: flex; gap: 6px;
-    margin-bottom: 14px;
-    overflow-x: auto;
+    margin: 0;
+    overflow: visible;
   }
   .app-tab {
-    flex: 1 0 auto;
+    flex: 1 1 0;
+    min-width: 0;
     border: 1.5px solid #d7d0c4;
     background: #fff;
     color: var(--ink);
-    font-size: 13px; font-weight: 800;
-    padding: 11px 12px; border-radius: 14px;
+    font-size: 15px; font-weight: 800;
+    height: 46px;
+    padding: 0 10px; border-radius: 14px;
     cursor: pointer;
-    line-height: 1.25;
+    line-height: 1.2;
     white-space: nowrap;
     text-align: center;
     text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #appTabs .app-tab.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+  }
+  #offerNav.app-tabs { flex-wrap: wrap; }
+  #offerNav .app-tab {
+    height: 44px;
+    border-radius: 999px;
+    background: #e7eef8;
+    border-color: #c5d2e6;
+    color: #1c3f73;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0 10px;
+  }
+  #offerNav .app-tab.active {
+    background: #1c3f73;
+    border-color: #1c3f73;
+    color: #fff;
+    font-weight: 800;
+  }
+  #offerNav .app-tab.bizhows-link {
+    flex: 1 1 0;
+    height: 44px;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 0 10px;
+    color: #1c3f73;
   }
   .app-tab.bizhows-link {
     flex: 0 0 auto;
@@ -134,6 +171,13 @@
     font-weight: 700;
     padding: 8px 10px;
     color: var(--mute);
+  }
+  @media (max-width: 520px) {
+    #appTabs.app-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+    #appTabs .app-tab { height: 44px; font-size: 14px; }
+    #offerNav.app-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+    #offerNav .app-tab,
+    #offerNav .app-tab.bizhows-link { height: 44px; font-size: 12.5px; padding: 0 4px; }
   }
   .print-guide {
     position: fixed; inset: 0; z-index: 80;
@@ -965,6 +1009,107 @@
     border-radius: 12px;
     padding: 10px;
   }
+  .poster-archive-filters { display: grid; gap: 8px; margin: 2px 0 12px; }
+  .poster-filter-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .poster-filter-label {
+    flex: 0 0 auto;
+    width: 52px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--mute);
+  }
+  .poster-filter-row .chips { flex: 1; min-width: 0; }
+  .poster-archive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 360px));
+    gap: 12px;
+    justify-content: start;
+  }
+  .poster-card {
+    display: flex;
+    flex-direction: column;
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .poster-card-thumb {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #efe8dc;
+    padding: 12px 12px 0;
+  }
+  .poster-card-thumb img {
+    width: auto;
+    max-width: 100%;
+    height: 250px;
+    object-fit: contain;
+    display: block;
+    background: #fff;
+    border-radius: 8px 8px 0 0;
+  }
+  .poster-card-body { padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .poster-card-title { font-size: 16px; font-weight: 800; letter-spacing: -.03em; line-height: 1.35; }
+  .poster-card-meta { font-size: 12.5px; font-weight: 650; color: var(--mute); line-height: 1.45; }
+  .poster-card-actions { display: flex; gap: 6px; margin-top: 4px; }
+  .poster-card-actions .btn {
+    flex: 1 1 0;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .poster-archive-empty { margin: 0; font-size: 13.5px; color: var(--mute); line-height: 1.5; }
+  .poster-lightbox[hidden] { display: none !important; }
+  .poster-lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    background: rgba(11, 32, 72, .72);
+  }
+  .poster-lightbox-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    background: #fffefb;
+  }
+  .poster-lightbox-bar p {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 800;
+    min-width: 0;
+  }
+  .poster-lightbox-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+  .poster-lightbox-actions .btn {
+    flex: none;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .poster-lightbox img {
+    margin: auto;
+    max-width: min(840px, calc(100vw - 24px));
+    max-height: calc(100vh - 88px);
+    object-fit: contain;
+    background: #fff;
+  }
+  body.poster-lightbox-open { overflow: hidden; }
+  @media (max-width: 520px) {
+    .poster-archive-grid { grid-template-columns: 1fr; }
+    .poster-card-thumb img { height: 220px; }
+    .poster-lightbox { background: rgba(11, 32, 72, .86); }
+    .poster-lightbox-bar { align-items: stretch; flex-direction: column; }
+    .poster-lightbox-actions .btn { flex: 1 1 0; }
+    .poster-filter-row { align-items: flex-start; }
+    .poster-filter-label { padding-top: 8px; }
+  }
   .poster-preview canvas {
     width: 100%;
     height: auto;
@@ -1318,6 +1463,32 @@
   .plan-switch, .plan-dl { display: flex; gap: 6px; margin-bottom: 8px; }
   .plan-switch button { flex: 1; background: #f4efe4; border-color: #e0d3b8; color: #6a5428; }
   .plan-switch button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #planSwitch.plan-switch {
+    gap: 0;
+    margin: 0;
+    border-bottom: 1.5px solid var(--line);
+  }
+  #planSwitch.plan-switch button {
+    flex: 1 1 0;
+    height: 44px;
+    min-height: 44px;
+    padding: 0 8px;
+    background: transparent;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    border-radius: 0;
+    color: var(--mute);
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: -1.5px;
+  }
+  #planSwitch.plan-switch button.active {
+    background: transparent;
+    color: var(--ink);
+    border-color: transparent;
+    border-bottom-color: var(--gold);
+    font-weight: 800;
+  }
   .plan-dl button { flex: 1; }
   .plan-dl .is-solid { background: var(--ink); color: #fff; border-color: var(--ink); }
   .plan-note { font-size: 12.5px; color: var(--mute); line-height: 1.5; margin: 0 0 8px; }
@@ -2024,7 +2195,7 @@
   @media (max-width: 760px) {
     body.mode-plan.offer-brochure.brochure-mobile-on .app { padding-left: 0; padding-right: 0; }
     body.mode-plan.offer-brochure.brochure-mobile-on .head,
-    body.mode-plan.offer-brochure.brochure-mobile-on .app-tabs,
+    body.mode-plan.offer-brochure.brochure-mobile-on .nav-level,
     body.mode-plan.offer-brochure.brochure-mobile-on .brochure-tools,
     body.mode-plan.offer-brochure.brochure-mobile-on .brochure-sides { margin-left: 14px; margin-right: 14px; }
   }
@@ -2304,13 +2475,19 @@
       </div>
     </header>
 
-    <nav class="app-tabs no-print" id="appTabs" aria-label="화면">
-      <button type="button" class="app-tab active" data-app="consult" id="appTabConsult">상담 메뉴얼</button>
-      <button type="button" class="app-tab" data-app="unbooked" id="appTabUnbooked">미예약 확인</button>
-      <button type="button" class="app-tab" data-app="plan" id="appTabPlan">포스터·제안서</button>
-      <button type="button" class="app-tab" data-app="receipt" id="appTabReceipt">영수증</button>
-    </nav>
-    <div class="app-tabs offer-nav no-print" id="offerNav" hidden></div>
+    <div class="nav-level nav-level-app no-print">
+      <span class="nav-level-label">화면</span>
+      <nav class="app-tabs" id="appTabs" aria-label="화면">
+        <button type="button" class="app-tab active" data-app="consult" id="appTabConsult">상담 메뉴얼</button>
+        <button type="button" class="app-tab" data-app="unbooked" id="appTabUnbooked">미예약 확인</button>
+        <button type="button" class="app-tab" data-app="plan" id="appTabPlan">포스터·제안서</button>
+        <button type="button" class="app-tab" data-app="receipt" id="appTabReceipt">영수증</button>
+      </nav>
+    </div>
+    <div class="nav-level nav-level-offer no-print" id="offerNavWrap" hidden>
+      <span class="nav-level-label">자료</span>
+      <div class="app-tabs offer-nav" id="offerNav" aria-label="자료"></div>
+    </div>
     <div class="print-guide no-print" id="printGuide" hidden>
       <div class="print-guide-card" role="dialog" aria-labelledby="printGuideTitle">
         <h2 id="printGuideTitle">출력할 상품</h2>
@@ -2630,10 +2807,13 @@
       </section>
       <div class="plan-tools no-print">
         <div class="plan-items" id="planItems" hidden></div>
-        <div class="plan-switch" id="planSwitch">
-          <button type="button" data-part="poster">포스터</button>
-          <button type="button" data-part="proposal" class="active">제안서</button>
-          <button type="button" data-part="program">프로그램</button>
+        <div class="nav-level nav-level-part">
+          <span class="nav-level-label">내용</span>
+          <div class="plan-switch" id="planSwitch" aria-label="내용">
+            <button type="button" data-part="poster">포스터</button>
+            <button type="button" data-part="proposal" class="active">제안서</button>
+            <button type="button" data-part="program">프로그램</button>
+          </div>
         </div>
         <p class="plan-note" id="planToolNote">지금 준비 중인 제안서입니다. 일정과 수강료는 아래 칸에 적습니다.</p>
         <div class="plan-dl">
@@ -2854,7 +3034,24 @@
             <input id="planPosterPhotoPick" type="file" accept="image/*" hidden>
           </div>
         </section>
+        <section class="card no-print" id="planPosterArchive" hidden>
+          <div class="reply-label"><span>포스터 보관함</span></div>
+          <p class="cert-lead">만든 포스터를 여기에 모아 둡니다. 필요할 때 골라 다시 씁니다.</p>
+          <div class="poster-archive-filters" id="posterArchiveFilters"></div>
+          <div class="poster-archive-grid" id="posterArchiveGrid"></div>
+        </section>
       </div>
+    </div>
+    <div class="poster-lightbox no-print" id="posterLightbox" hidden>
+      <div class="poster-lightbox-bar">
+        <p id="posterLightboxTitle"></p>
+        <div class="poster-lightbox-actions">
+          <button type="button" class="btn btn-ghost" id="posterLightboxPng">PNG 저장</button>
+          <button type="button" class="btn btn-ghost" id="posterLightboxPrint">인쇄</button>
+          <button type="button" class="btn btn-print" id="posterLightboxClose">닫기</button>
+        </div>
+      </div>
+      <img id="posterLightboxImg" alt="">
     </div>
 
     <div id="panelPrice" class="panel">
@@ -12110,9 +12307,11 @@
   }
   function renderOfferNav() {
     var nav = $('offerNav');
+    var wrap = $('offerNavWrap');
     if (!nav) return;
     var show = appWhich === 'plan';
     nav.hidden = !show;
+    if (wrap) wrap.hidden = !show;
     if (!show) return;
     var academy = isAcademyBranch();
     var items = academy
@@ -12448,8 +12647,7 @@
       after: '호흡 하나, 얼굴 하나, 목 하나. 그 순서를 가져갑니다.',
       theme: { paper: '#FBF6F2', accent: '#C4512C', card: '#FFF9F6', ink: '#2C2416', mute: '#6B5648' },
       images: [
-        { id: 'class', label: '같이 앉아 따라 하기', src: 'poster-photos/face-class.jpg' },
-        { id: 'muscles', label: '얼굴 근육 그림', src: 'oneday-face-muscles.png' }
+        { id: 'class', label: '같이 앉아 따라 하기', src: 'poster-photos/face-class.jpg' }
       ]
     }
   };
@@ -13509,7 +13707,7 @@
   }
   function paintGroupPoster() {
     var canvas = $('planPosterCanvas');
-    if (!canvas) return Promise.resolve();
+    if (!canvas || planPosterBrand === 'face' || planCurrentId === 'face') return Promise.resolve();
     var brand = planBrand();
     var shots = planPosterImageDefs();
     if (planPosterBrand === 'movement') {
@@ -13608,7 +13806,8 @@
     $('planProgram').classList.toggle('on', showProgram && item.id !== 'face');
     $('planProgramFace').classList.toggle('on', showProgram && item.id === 'face');
     $('planProposal').classList.toggle('on', showLetter);
-    $('planPoster').hidden = !showPoster;
+    $('planPoster').hidden = !showPoster || item.id === 'face';
+    if ($('planPosterArchive')) $('planPosterArchive').hidden = !showPoster;
     $('planPrint').hidden = showPoster;
     $('planDownload').hidden = showPoster;
     var sched = $('planSchedule');
@@ -13624,20 +13823,22 @@
     });
     var note = $('planToolNote');
     if (note) {
-      if (showPoster) note.textContent = '인천 커뮤니티 A3입니다. 헬스장, 사우나, 카페를 고릅니다.';
+      if (showPoster && item.id === 'face') note.textContent = '보관한 포스터입니다. 프로그램과 지점으로 고른 뒤, 크게 보거나 저장하고 인쇄합니다.';
+      else if (showPoster) note.textContent = '인천 커뮤니티 A3입니다. 헬스장, 사우나, 카페를 고릅니다.';
       else if (item.example && showProgram) note.textContent = item.title + ' 프로그램을 바탕으로 한 예시입니다.';
       else if (item.example) note.textContent = item.title + ' 제안서 예시입니다. 글 위를 누르면 그 칸을 고칩니다.';
       else if (showProgram) note.textContent = '지금 준비 중인 수업입니다. 개요는 전체 흐름이고, 주차는 그 주의 두 회차입니다.';
       else note.textContent = 'A4 한 장입니다. 글 위를 누르면 그 칸을 고치고, 위 칸은 일정에 들어갑니다.';
     }
     if ($('planDownload')) $('planDownload').textContent = planPart === 'proposal' ? 'PDF로 받기' : '파일로 받기';
-    if (showPoster) {
+    if (showPoster && item.id !== 'face') {
       var status = $('planPosterStatus');
       if (status) status.textContent = (PLAN_POSTER_TPL[planPosterTemplate] || '헬스장') + '에 붙이는 A3입니다.';
     }
     syncPlanWeek();
     renderPlanLetter();
-    if (showPoster) paintGroupPoster();
+    if (showPoster && item.id !== 'face') paintGroupPoster();
+    if (showPoster && typeof renderPosterArchive === 'function') renderPosterArchive();
   }
   function fillPlanMeta() {
     var meta = planMeta();
@@ -14131,12 +14332,206 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  var POSTER_ARCHIVE = [];
+  var posterArchiveReady = false;
+  var posterArchiveProgram = 'all';
+  var posterArchiveBranch = 'all';
+  var posterArchiveCurrent = null;
+  function posterEscape(text) {
+    return String(text == null ? '' : text)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+  function posterDateLabel(date) {
+    var m = String(date || '').match(/^(\d{4})-(\d{2})$/);
+    if (m) return m[1] + '.' + m[2];
+    return date || '';
+  }
+  function posterArchiveValues(key) {
+    var seen = [];
+    POSTER_ARCHIVE.forEach(function (item) {
+      var v = item && item[key];
+      if (v && seen.indexOf(v) < 0) seen.push(v);
+    });
+    return seen;
+  }
+  function posterArchiveVisible() {
+    return POSTER_ARCHIVE.filter(function (item) {
+      if (!item || !item.file) return false;
+      if (posterArchiveProgram !== 'all' && item.program !== posterArchiveProgram) return false;
+      if (posterArchiveBranch !== 'all' && item.branch !== posterArchiveBranch) return false;
+      return true;
+    });
+  }
+  function posterFilterHtml(key, current, values) {
+    var html = '<button type="button" class="chip' + (current === 'all' ? ' active' : '') + '" data-filter="' + key + '" data-value="all">전체</button>';
+    values.forEach(function (v) {
+      html += '<button type="button" class="chip' + (current === v ? ' active' : '') + '" data-filter="' + key + '" data-value="' + posterEscape(v) + '">' + posterEscape(v) + '</button>';
+    });
+    return html;
+  }
+  function renderPosterArchive() {
+    var filters = $('posterArchiveFilters');
+    var grid = $('posterArchiveGrid');
+    if (!grid || !posterArchiveReady) return;
+    var programs = posterArchiveValues('program');
+    var branches = posterArchiveValues('branch');
+    if (posterArchiveProgram !== 'all' && programs.indexOf(posterArchiveProgram) < 0) posterArchiveProgram = 'all';
+    if (posterArchiveBranch !== 'all' && branches.indexOf(posterArchiveBranch) < 0) posterArchiveBranch = 'all';
+    if (filters) {
+      filters.innerHTML =
+        '<div class="poster-filter-row"><span class="poster-filter-label">프로그램</span><div class="chips">' + posterFilterHtml('program', posterArchiveProgram, programs) + '</div></div>' +
+        '<div class="poster-filter-row"><span class="poster-filter-label">지점</span><div class="chips">' + posterFilterHtml('branch', posterArchiveBranch, branches) + '</div></div>';
+    }
+    var items = posterArchiveVisible();
+    if (!items.length) {
+      grid.innerHTML = '<p class="poster-archive-empty">이 조건의 포스터가 없습니다.</p>';
+      grid._posterItems = [];
+      return;
+    }
+    grid.innerHTML = items.map(function (item, i) {
+      var place = [item.branch, item.program].filter(Boolean).join(' · ');
+      var when = [posterDateLabel(item.date), item.size].filter(Boolean).join(' · ');
+      return '<article class="poster-card">' +
+        '<div class="poster-card-thumb"><img src="' + posterEscape(item.file) + '" alt="' + posterEscape(item.title || '포스터') + '"></div>' +
+        '<div class="poster-card-body">' +
+          '<div class="poster-card-title">' + posterEscape(item.title || '포스터') + '</div>' +
+          (place ? '<div class="poster-card-meta">' + posterEscape(place) + '</div>' : '') +
+          (when ? '<div class="poster-card-meta">' + posterEscape(when) + '</div>' : '') +
+          '<div class="poster-card-actions">' +
+            '<button type="button" class="btn btn-print" data-poster-act="view" data-poster-i="' + i + '">크게 보기</button>' +
+            '<button type="button" class="btn btn-ghost" data-poster-act="png" data-poster-i="' + i + '">PNG 저장</button>' +
+            '<button type="button" class="btn btn-ghost" data-poster-act="print" data-poster-i="' + i + '">인쇄</button>' +
+          '</div>' +
+        '</div></article>';
+    }).join('');
+    grid._posterItems = items;
+  }
+  function posterItemFromButton(btn) {
+    var grid = $('posterArchiveGrid');
+    var list = grid && grid._posterItems;
+    if (!list) return null;
+    return list[parseInt(btn.getAttribute('data-poster-i'), 10)] || null;
+  }
+  function downloadArchivePoster(item) {
+    if (!item || !item.file) return;
+    var a = document.createElement('a');
+    a.href = item.file;
+    a.download = String(item.file).split('/').pop() || 'poster.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  function printArchivePoster(item) {
+    if (!item || !item.file) return;
+    var url = new URL(item.file, location.href).href;
+    var title = item.title || '포스터';
+    var html = '<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + posterEscape(title) +
+      '</title><style>@page{size:A3 portrait;margin:0}html,body{margin:0;background:#fff}img{width:100%;height:auto;display:block}</style></head><body><img src="' +
+      posterEscape(url) + '" alt=""></body></html>';
+    var blob = new Blob([html], { type: 'text/html' });
+    var blobUrl = URL.createObjectURL(blob);
+    var w = window.open(blobUrl, '_blank');
+    if (!w) {
+      URL.revokeObjectURL(blobUrl);
+      return;
+    }
+    var done = false;
+    function go() {
+      if (done) return;
+      done = true;
+      try { w.focus(); w.print(); } catch (e) {}
+      setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 60000);
+    }
+    w.addEventListener('load', go);
+    setTimeout(go, 700);
+  }
+  function openPosterLightbox(item) {
+    var box = $('posterLightbox');
+    var img = $('posterLightboxImg');
+    if (!box || !img || !item) return;
+    posterArchiveCurrent = item;
+    img.src = item.file;
+    img.alt = item.title || '포스터';
+    var title = $('posterLightboxTitle');
+    if (title) title.textContent = item.title || '포스터';
+    box.hidden = false;
+    document.body.classList.add('poster-lightbox-open');
+    var closeBtn = $('posterLightboxClose');
+    if (closeBtn) closeBtn.focus();
+  }
+  function closePosterLightbox() {
+    var box = $('posterLightbox');
+    if (box) box.hidden = true;
+    document.body.classList.remove('poster-lightbox-open');
+    posterArchiveCurrent = null;
+  }
+  function loadPosterArchive() {
+    return fetch('posters/posters.json').then(function (res) {
+      if (!res.ok) throw new Error('목록 없음');
+      return res.json();
+    }).then(function (data) {
+      POSTER_ARCHIVE = Array.isArray(data) ? data : ((data && data.items) || []);
+      posterArchiveReady = true;
+      renderPosterArchive();
+    }).catch(function () {
+      var grid = $('posterArchiveGrid');
+      if (grid) grid.innerHTML = '<p class="poster-archive-empty">포스터 목록을 불러오지 못했습니다.</p>';
+    });
+  }
+  function bindPosterArchive() {
+    var filters = $('posterArchiveFilters');
+    if (filters) {
+      filters.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-filter]');
+        if (!b) return;
+        var key = b.getAttribute('data-filter');
+        var value = b.getAttribute('data-value') || 'all';
+        if (key === 'program') posterArchiveProgram = value;
+        if (key === 'branch') posterArchiveBranch = value;
+        renderPosterArchive();
+      });
+    }
+    var grid = $('posterArchiveGrid');
+    if (grid) {
+      grid.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-poster-act]');
+        if (!b) return;
+        var item = posterItemFromButton(b);
+        if (!item) return;
+        var act = b.getAttribute('data-poster-act');
+        if (act === 'view') openPosterLightbox(item);
+        else if (act === 'png') downloadArchivePoster(item);
+        else if (act === 'print') printArchivePoster(item);
+      });
+    }
+    var box = $('posterLightbox');
+    if (box) {
+      box.addEventListener('click', function (e) {
+        if (e.target === box) closePosterLightbox();
+      });
+    }
+    if ($('posterLightboxClose')) $('posterLightboxClose').addEventListener('click', closePosterLightbox);
+    if ($('posterLightboxPng')) $('posterLightboxPng').addEventListener('click', function () {
+      downloadArchivePoster(posterArchiveCurrent);
+    });
+    if ($('posterLightboxPrint')) $('posterLightboxPrint').addEventListener('click', function () {
+      printArchivePoster(posterArchiveCurrent);
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('posterLightbox') && !$('posterLightbox').hidden) closePosterLightbox();
+    });
+  }
   function initPlan() {
     fillPlanMeta();
     loadPlanPick();
     if (planPosterBrand === 'face') planCurrentId = 'face';
     renderPlanPosterImages();
     renderPlanItems();
+    bindPosterArchive();
+    loadPosterArchive();
     syncPlanPart();
     $('planSwitch').addEventListener('click', function (e) {
       var b = e.target.closest('button');
