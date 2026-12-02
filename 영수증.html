@@ -766,6 +766,63 @@
   .hometax-sum.htx-pair button { flex-direction: column; align-items: flex-start; gap: 4px; }
   .hometax-sum.htx-pair span { text-align: left; }
   .docs-sheet { display: none; }
+  .payslip-print-sheet { display: none; }
+  .doc-flow-actions #btnPayslip { flex: 1 1 100%; }
+  .payslip-overlay { align-items: flex-start; overflow: auto; z-index: 92; }
+  .payslip-dialog {
+    width: 100%; max-width: 640px; margin: auto;
+    background: #fffdf8; border-radius: 20px;
+    padding: 16px 14px calc(18px + env(safe-area-inset-bottom));
+  }
+  .payslip-dialog > label {
+    display: block; font-size: 11px; font-weight: 800; color: var(--mute);
+  }
+  .payslip-date {
+    width: 100%; margin: 6px 0 8px;
+    font-size: 16px; font-weight: 800;
+    padding: 10px 12px; border-radius: 12px;
+    border: 1px solid #e2ddd3; background: #fff; color: var(--ink);
+  }
+  .payslip-greet { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px; }
+  .payslip-greet button {
+    width: 100%; text-align: left;
+    border: 1px solid #e2ddd3; background: #fff; color: var(--ink);
+    font-size: 13px; font-weight: 700; line-height: 1.45;
+    padding: 8px 10px; border-radius: 12px; cursor: pointer;
+  }
+  .payslip-greet button.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .payslip-greet b { display: block; font-size: 11px; font-weight: 800; margin-bottom: 2px; }
+  .payslip-privacy { font-size: 12px; color: var(--mute); line-height: 1.5; margin: 8px 0 0; }
+  .payslip-image { width: 100%; height: auto; margin-top: 10px; border-radius: 12px; border: 1px solid #e2ddd3; }
+  .payslip {
+    background: #fff; color: #1a1a1a;
+    border: 1px solid #e6e0d4; border-radius: 12px;
+    padding: 16px 14px 14px; margin-top: 12px;
+  }
+  .payslip-kicker { font-size: 11px; font-weight: 800; letter-spacing: .08em; color: #8a8378; }
+  .payslip h1 { font-size: 26px; letter-spacing: -.03em; line-height: 1.2; margin: 2px 0; }
+  .payslip-ym { font-size: 13px; font-weight: 800; margin-bottom: 8px; }
+  .payslip h2 { font-size: 13px; margin: 12px 0 4px; letter-spacing: -.02em; }
+  .payslip table { width: 100%; border-collapse: collapse; margin: 0 0 4px; }
+  .payslip th, .payslip td {
+    border-bottom: 1px solid #e6e0d4;
+    padding: 7px 4px; text-align: left; vertical-align: top;
+    font-size: 13px; font-weight: 600;
+  }
+  .payslip th { color: #5a6578; font-weight: 800; }
+  .payslip td.num, .payslip th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .payslip tfoot th, .payslip tfoot td { font-weight: 800; color: #1a1a1a; }
+  .payslip-net {
+    display: flex; justify-content: space-between; gap: 12px;
+    border-top: 2px solid var(--ink); margin-top: 8px; padding-top: 8px;
+    font-size: 16px; font-weight: 800;
+  }
+  .payslip-hello {
+    background: #f4f1ea; border-radius: 10px;
+    padding: 10px 12px; white-space: pre-wrap;
+    font-size: 13.5px; line-height: 1.55;
+  }
+  .payslip-note { margin-top: 12px; font-size: 11.5px; color: #5a6578; line-height: 1.55; }
   .doc-payer-info {
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
   }
@@ -1215,6 +1272,21 @@
     body.printing-docs .docs-sheet th,
     body.printing-docs .docs-sheet td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; }
     body.printing-docs .docs-sheet th { width: 28%; background: #f6f6f6; }
+    body.printing-payslip { background: #fff !important; }
+    body.printing-payslip > *:not(#payslipPrintSheet) { display: none !important; }
+    body.printing-payslip #payslipPrintSheet {
+      display: block !important;
+      background: #fff; color: #111;
+    }
+    body.printing-payslip #payslipPrintSheet .payslip {
+      border: 0; border-radius: 0; margin: 0;
+      width: auto; min-height: 0;
+      padding: 14mm 16mm 12mm;
+      box-sizing: border-box;
+    }
+    body.printing-payslip #payslipPrintSheet .payslip-hello {
+      background: transparent; border: 1px solid #ccc;
+    }
   }
 
   .plan-tools { margin-bottom: 12px; }
@@ -3148,6 +3220,7 @@
             <button type="button" class="btn btn-ghost" id="btnDocDelPerson">삭제</button>
           </div>
           <div class="chat-actions doc-flow-actions">
+            <button type="button" class="btn btn-ghost" id="btnPayslip">급여명세서 만들기</button>
             <button type="button" class="btn btn-ghost" id="btnDocEdit">수정</button>
             <button type="button" class="btn btn-print" id="btnDocSavePerson">저장하기</button>
             <button type="button" class="btn btn-ghost" id="btnDocPayDone">모두 지급 완료</button>
@@ -3250,12 +3323,32 @@
     </div>
   </div>
 
+  <div class="pin-overlay payslip-overlay no-print" id="payslipOverlay" hidden>
+    <div class="payslip-dialog" role="dialog" aria-modal="true" aria-labelledby="payslipTitle">
+      <p class="pin-title" id="payslipTitle">급여명세서</p>
+      <p class="pin-sub">화면에 있는 금액으로 한 장짜리 명세서를 만듭니다.</p>
+      <label for="payslipDate">지급일</label>
+      <input id="payslipDate" class="payslip-date" type="date">
+      <div class="payslip-greet" id="payslipGreetings"></div>
+      <div class="chat-actions">
+        <button type="button" class="btn btn-print" id="btnPayslipPrint">인쇄 / PDF 저장</button>
+        <button type="button" class="btn btn-ghost" id="btnPayslipPng">이미지 저장</button>
+        <button type="button" class="btn btn-ghost" id="btnPayslipClose">닫기</button>
+      </div>
+      <p class="payslip-privacy">인쇄 창에서 PDF로 저장할 수 있습니다. 계좌번호, 전화번호, 주민등록번호는 명세서에 넣지 않습니다.</p>
+      <div id="payslipPreview"></div>
+      <img id="payslipImage" class="payslip-image" alt="급여명세서 이미지" hidden>
+    </div>
+  </div>
+
   <div class="dock no-print receipt-dock">
     <div class="dock-inner">
       <button type="button" class="btn btn-ghost" id="btnClear">입력 지우기</button>
       <button type="button" class="btn btn-print" id="btnPrint">인쇄 / PDF 저장</button>
     </div>
   </div>
+
+  <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
 <script src="sms-history.js?v=2"></script>
 <script src="poster-carousel.js?v=3"></script>
@@ -7414,6 +7507,8 @@
   var docsBound = false;
   var docsWorkMode = 'pay';
   var payerDetailOpen = false;
+  var payslipGreetingIndex = -1;
+  var lastPayslipModel_ = null;
   var payrollSaveTimer = null;
   var ROLE_JOB = { instructor: '학원강사', promo: '광고선전', other: '기타 인적용역' };
   var ROLE_LABEL = { instructor: '강사', promo: '매니저·홍보', other: '기타 인적용역' };
@@ -7835,11 +7930,162 @@
     return d.slice(0, 3) + '-' + d.slice(3, 7) + '-' + d.slice(7);
   }
   function rrnDigits(s) { return String(s || '').replace(/\D/g, ''); }
-  function withholdOf(amount) {
+  /* payslip:start */
+  function payslipWithhold_(amount) {
     var income = Math.floor(amount * 0.03);
     var local = Math.floor(income * 0.1);
     return { income: income, local: local, net: amount - income - local };
   }
+  function withholdOf(amount) {
+    var tax = payslipWithhold_(amount);
+    return { income: tax.income, local: tax.local, net: tax.net };
+  }
+  function payslipMoney_(value) {
+    if (typeof value === 'number') {
+      if (!isFinite(value)) return 0;
+      return Math.round(value);
+    }
+    var n = Number(String(value == null ? '' : value).replace(/[, ]/g, ''));
+    if (!isFinite(n)) return 0;
+    return Math.round(n);
+  }
+  function payslipCount_(value) {
+    var n = parseInt(value, 10);
+    if (!isFinite(n) || n < 0) return 0;
+    return n;
+  }
+  function payslipGroup_(n) {
+    var v = Math.round(Number(n) || 0);
+    if (!isFinite(v)) v = 0;
+    var sign = v < 0 ? '-' : '';
+    var s = String(Math.abs(v));
+    var out = '';
+    while (s.length > 3) {
+      out = ',' + s.slice(-3) + out;
+      s = s.slice(0, -3);
+    }
+    return sign + s + out;
+  }
+  function payslipWon_(n) { return payslipGroup_(n) + '원'; }
+  function payslipCountDetail_(count, unit) {
+    return payslipGroup_(count) + '건 × ' + payslipWon_(unit);
+  }
+  function payslipYmLabel_(ym) {
+    var m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return '';
+    return Number(m[1]) + '년 ' + Number(m[2]) + '월';
+  }
+  function payslipDateLabel_(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    return Number(m[1]) + '년 ' + Number(m[2]) + '월 ' + Number(m[3]) + '일';
+  }
+  function payslipEsc_(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function payslipNote_(standard) {
+    if (!standard) {
+      return '공제 금액은 지급 화면에 표시된 소득세와 지방소득세입니다. 이 명세서는 확인용이며, 공식 원천징수영수증이나 세무 신고서가 아닙니다.';
+    }
+    return '소득세는 총 지급액의 3%에서 원 미만을 버리고, 지방소득세는 그 소득세의 10%에서 원 미만을 버립니다. 이 두 단계를 합친 것이 사업소득 원천징수에서 흔히 3.3%라고 부르는 계산입니다. 총액에 3.3%를 한 번에 곱하는 방식과는 원 단위가 다를 수 있습니다. 이 명세서는 지급 화면에 있는 금액으로 만든 확인용이며, 공식 원천징수영수증이나 세무 신고서가 아닙니다.';
+  }
+  function payslipFileStem_(model) {
+    var name = String((model && model.name) || '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+    var ym = String((model && model.ym) || '').replace(/[^\d-]/g, '');
+    return '급여명세서_' + (name || '성명') + (ym ? '_' + ym : '');
+  }
+  function buildPayslip_(input) {
+    input = input || {};
+    var gross = payslipMoney_(input.gross);
+    var computed = payslipWithhold_(gross);
+    var income = (input.income == null || input.income === '') ? computed.income : payslipMoney_(input.income);
+    var local = (input.local == null || input.local === '') ? computed.local : payslipMoney_(input.local);
+    var standard = income === computed.income && local === computed.local;
+    var cases = payslipCount_(input.cases);
+    var caseUnit = payslipCount_(input.caseUnit);
+    var consults = payslipCount_(input.consults);
+    var consultUnit = payslipCount_(input.consultUnit);
+    var lines = [];
+    var covered = 0;
+    if (cases > 0 && caseUnit > 0) {
+      var memberAmount = cases * caseUnit;
+      covered += memberAmount;
+      lines.push({
+        kind: 'member',
+        label: '회원 건수',
+        detail: payslipCountDetail_(cases, caseUnit),
+        amount: memberAmount
+      });
+    }
+    if (consults > 0 && consultUnit > 0) {
+      var consultAmount = consults * consultUnit;
+      covered += consultAmount;
+      lines.push({
+        kind: 'consult',
+        label: '상담 성공 건수',
+        detail: payslipCountDetail_(consults, consultUnit),
+        amount: consultAmount
+      });
+    }
+    var other = gross - covered;
+    if (other !== 0 || (!lines.length && gross !== 0)) {
+      lines.push({ kind: 'other', label: '기타 금액', detail: '', amount: other });
+    }
+    var deduction = income + local;
+    return {
+      ym: String(input.ym || '').trim(),
+      ymLabel: payslipYmLabel_(input.ym),
+      name: String(input.name || '').trim(),
+      payerName: String(input.payerName || '').trim(),
+      payDate: String(input.payDate || '').trim(),
+      payDateLabel: payslipDateLabel_(input.payDate),
+      lines: lines,
+      gross: gross,
+      income: income,
+      local: local,
+      deduction: deduction,
+      net: gross - income - local,
+      incomeDetail: standard ? '총 지급액의 3%, 원 미만 절사' : '화면 금액',
+      localDetail: standard ? '소득세의 10%, 원 미만 절사' : '화면 금액',
+      standardWithhold: standard,
+      greeting: String(input.greeting || '').trim(),
+      note: payslipNote_(standard)
+    };
+  }
+  function payslipSheetHtml_(model) {
+    model = model || buildPayslip_();
+    var rows = (model.lines || []).map(function (line) {
+      return '<tr><td>' + payslipEsc_(line.label) + '</td><td>' + payslipEsc_(line.detail || '') + '</td><td class="num">' + payslipEsc_(payslipWon_(line.amount)) + '</td></tr>';
+    }).join('');
+    var hello = model.greeting
+      ? '<h2>인사</h2><p class="payslip-hello">' + payslipEsc_(model.greeting) + '</p>'
+      : '';
+    return '<div class="payslip">' +
+      '<p class="payslip-kicker">사업소득 지급 확인</p>' +
+      '<h1>급여명세서</h1>' +
+      '<p class="payslip-ym">귀속·지급월 ' + payslipEsc_(model.ymLabel || '—') + '</p>' +
+      '<table class="payslip-meta"><tbody>' +
+      '<tr><th>성명</th><td>' + payslipEsc_(model.name || '—') + '</td></tr>' +
+      '<tr><th>지급자</th><td>' + payslipEsc_(model.payerName || '—') + '</td></tr>' +
+      '<tr><th>지급일</th><td>' + payslipEsc_(model.payDateLabel || '—') + '</td></tr>' +
+      '</tbody></table>' +
+      '<h2>지급 내역</h2>' +
+      '<table class="payslip-lines"><thead><tr><th>항목</th><th>산출</th><th class="num">금액</th></tr></thead><tbody>' +
+      rows +
+      '</tbody><tfoot><tr><th colspan="2">총 지급액</th><td class="num">' + payslipEsc_(payslipWon_(model.gross)) + '</td></tr></tfoot></table>' +
+      '<h2>공제 내역</h2>' +
+      '<table class="payslip-lines"><thead><tr><th>항목</th><th>계산</th><th class="num">금액</th></tr></thead><tbody>' +
+      '<tr><td>소득세</td><td>' + payslipEsc_(model.incomeDetail) + '</td><td class="num">' + payslipEsc_(payslipWon_(model.income)) + '</td></tr>' +
+      '<tr><td>지방소득세</td><td>' + payslipEsc_(model.localDetail) + '</td><td class="num">' + payslipEsc_(payslipWon_(model.local)) + '</td></tr>' +
+      '</tbody><tfoot><tr><th colspan="2">공제 합계</th><td class="num">' + payslipEsc_(payslipWon_(model.deduction)) + '</td></tr></tfoot></table>' +
+      '<div class="payslip-net"><span>실지급액 (차인지급액)</span><b>' + payslipEsc_(payslipWon_(model.net)) + '</b></div>' +
+      hello +
+      '<p class="payslip-note">' + payslipEsc_(model.note) + '</p>' +
+      '</div>';
+  }
+  /* payslip:end */
   function staffTabOf(d) {
     d = d || loadDocs();
     return d.staffTab || 'choi';
@@ -8993,6 +9239,213 @@
     document.body.classList.add('printing-docs');
     window.print();
   }
+  function collectPayslipInput_() {
+    var d = loadDocs();
+    var payer = currentPayerInfo(d);
+    var cases = usesCasePay(d) ? parseCaseCount($('docCaseCount') && $('docCaseCount').value) : 0;
+    var consults = consultCountOf();
+    var unit = cases > 0 ? caseUnitPrice(staffTabOf(d), cases) : 0;
+    var gross = parseAmount($('docAmount') && $('docAmount').value);
+    var tax = withholdOf(gross);
+    var greet = '';
+    if (payslipGreetingIndex >= 0) {
+      var lines = thanksLines();
+      var line = lines[payslipGreetingIndex];
+      greet = line && line.text ? line.text : '';
+    }
+    return {
+      ym: ($('docYearMonth') && $('docYearMonth').value) || '',
+      name: ($('docName') && $('docName').value) || '',
+      payerName: (payer.name || payer.tab || ''),
+      cases: cases,
+      caseUnit: unit,
+      consults: consults,
+      consultUnit: consults > 0 ? CONSULT_BONUS : 0,
+      gross: gross,
+      income: tax.income,
+      local: tax.local,
+      payDate: ($('payslipDate') && $('payslipDate').value) || '',
+      greeting: greet
+    };
+  }
+  function refreshPayslipView_() {
+    var model = buildPayslip_(collectPayslipInput_());
+    lastPayslipModel_ = model;
+    var html = payslipSheetHtml_(model);
+    if ($('payslipPreview')) $('payslipPreview').innerHTML = html;
+    if ($('payslipPrintSheet')) $('payslipPrintSheet').innerHTML = html;
+    if (document.body.classList.contains('printing-payslip')) document.title = payslipFileStem_(model);
+    return model;
+  }
+  function renderPayslipGreetings_() {
+    var box = $('payslipGreetings');
+    if (!box) return;
+    var lines = thanksLines();
+    var html = '<button type="button" class="' + (payslipGreetingIndex < 0 ? 'active' : '') + '" data-payslip-greet="-1">인사 문구 없음</button>';
+    lines.forEach(function (line, i) {
+      var preview = String(line.text || '').replace(/\s+/g, ' ');
+      if (preview.length > 42) preview = preview.slice(0, 42) + '…';
+      html += '<button type="button" class="' + (payslipGreetingIndex === i ? 'active' : '') + '" data-payslip-greet="' + i + '"><b>' +
+        payslipEsc_(line.who || '문구') + '</b>' + payslipEsc_(preview) + '</button>';
+    });
+    box.innerHTML = html;
+  }
+  function openPayslip_() {
+    var name = (($('docName') && $('docName').value) || '').trim();
+    var gross = parseAmount($('docAmount') && $('docAmount').value);
+    if (!name) { flashToast('성명을 넣어 주세요'); return; }
+    if (!gross) { flashToast('총 지급액을 먼저 넣어 주세요'); return; }
+    if (!($('docYearMonth') && $('docYearMonth').value)) { flashToast('지급연월을 선택해 주세요'); return; }
+    payslipGreetingIndex = thanksLines().length ? 0 : -1;
+    if ($('payslipDate')) $('payslipDate').value = todayISO();
+    var img = $('payslipImage');
+    if (img) { img.hidden = true; img.removeAttribute('src'); }
+    renderPayslipGreetings_();
+    refreshPayslipView_();
+    if ($('payslipOverlay')) $('payslipOverlay').hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+  function closePayslip_() {
+    if ($('payslipOverlay')) $('payslipOverlay').hidden = true;
+    document.body.style.overflow = '';
+    document.body.classList.remove('printing-payslip');
+  }
+  function clearPayslipSheets_() {
+    ['payslipPreview', 'payslipPrintSheet'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.innerHTML = '';
+    });
+    var img = $('payslipImage');
+    if (img) { img.hidden = true; img.removeAttribute('src'); }
+    lastPayslipModel_ = null;
+  }
+  function paintPayslipCanvas_(canvas, model) {
+    var w = 1240;
+    var h = 1754;
+    canvas.width = w;
+    canvas.height = h;
+    var ctx = canvas.getContext('2d');
+    if (!ctx) return canvas;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    var x = 80;
+    var y = 96;
+    var max = w - 160;
+    var face = 'Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+    function useFont(px, weight) {
+      ctx.font = (weight || 500) + ' ' + px + 'px ' + face;
+    }
+    function drawLine(str, px, weight, color) {
+      useFont(px, weight);
+      ctx.fillStyle = color || '#1a1a1a';
+      ctx.textAlign = 'left';
+      ctx.fillText(String(str || ''), x, y);
+      y += Math.round(px * 1.5);
+    }
+    function wrapText(str, px, weight, color) {
+      useFont(px, weight);
+      ctx.fillStyle = color || '#1a1a1a';
+      ctx.textAlign = 'left';
+      var line = '';
+      var raw = String(str || '');
+      for (var i = 0; i < raw.length; i++) {
+        var ch = raw.charAt(i);
+        if (ch === '\n') {
+          ctx.fillText(line, x, y);
+          y += Math.round(px * 1.5);
+          line = '';
+          continue;
+        }
+        var next = line + ch;
+        if (ctx.measureText(next).width > max && line) {
+          ctx.fillText(line, x, y);
+          y += Math.round(px * 1.5);
+          line = ch;
+        } else line = next;
+      }
+      if (line) {
+        ctx.fillText(line, x, y);
+        y += Math.round(px * 1.5);
+      }
+    }
+    function moneyRow(label, mid, amount, bold) {
+      var top = y;
+      useFont(22, bold ? 700 : 500);
+      ctx.fillStyle = '#1a1a1a';
+      ctx.textAlign = 'left';
+      ctx.fillText(label, x, top);
+      ctx.textAlign = 'right';
+      ctx.fillText(amount, x + max, top);
+      ctx.textAlign = 'left';
+      if (mid) {
+        useFont(18, 500);
+        ctx.fillStyle = '#5a6578';
+        ctx.fillText(mid, x + 250, top);
+      }
+      y = top + 34;
+      ctx.strokeStyle = '#e6e0d4';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 8);
+      ctx.lineTo(x + max, y - 8);
+      ctx.stroke();
+      y += 8;
+    }
+    drawLine('사업소득 지급 확인', 18, 700, '#8a8378');
+    drawLine('급여명세서', 40, 800, '#1a1a1a');
+    drawLine('귀속·지급월 ' + (model.ymLabel || '—'), 22, 700, '#1a1a1a');
+    y += 12;
+    moneyRow('성명', '', model.name || '—', false);
+    moneyRow('지급자', '', model.payerName || '—', false);
+    moneyRow('지급일', '', model.payDateLabel || '—', false);
+    y += 18;
+    drawLine('지급 내역', 24, 800, '#1a1a1a');
+    (model.lines || []).forEach(function (line) {
+      moneyRow(line.label, line.detail || '', payslipWon_(line.amount), false);
+    });
+    moneyRow('총 지급액', '', payslipWon_(model.gross), true);
+    y += 18;
+    drawLine('공제 내역', 24, 800, '#1a1a1a');
+    moneyRow('소득세', model.incomeDetail || '', payslipWon_(model.income), false);
+    moneyRow('지방소득세', model.localDetail || '', payslipWon_(model.local), false);
+    moneyRow('공제 합계', '', payslipWon_(model.deduction), true);
+    y += 14;
+    moneyRow('실지급액 (차인지급액)', '', payslipWon_(model.net), true);
+    if (model.greeting) {
+      y += 18;
+      drawLine('인사', 24, 800, '#1a1a1a');
+      wrapText(model.greeting, 22, 500, '#1a1a1a');
+    }
+    y += 18;
+    wrapText(model.note || '', 16, 500, '#5a6578');
+    return canvas;
+  }
+  function printPayslip_() {
+    var model = refreshPayslipView_();
+    if (!model || !model.gross) { flashToast('총 지급액을 먼저 넣어 주세요'); return; }
+    document.body.classList.remove('printing-docs');
+    document.body.classList.add('printing-payslip');
+    document.title = payslipFileStem_(model);
+    window.print();
+  }
+  function savePayslipImage_() {
+    var model = refreshPayslipView_();
+    if (!model || !model.gross) { flashToast('총 지급액을 먼저 넣어 주세요'); return; }
+    var canvas = document.createElement('canvas');
+    try { paintPayslipCanvas_(canvas, model); }
+    catch (e) { flashToast('이미지를 만들지 못했습니다'); return; }
+    var url = '';
+    try { url = canvas.toDataURL('image/png'); } catch (e2) { url = ''; }
+    if (!url) { flashToast('이미지를 만들지 못했습니다'); return; }
+    var img = $('payslipImage');
+    if (img) { img.src = url; img.hidden = false; }
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = payslipFileStem_(model) + '.png';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flashToast('이미지를 저장했습니다. 아이폰에서는 아래 이미지를 길게 눌러 저장할 수 있습니다');
+  }
   function copyHometaxLine() {
     if (!payReady()) { flashToast('필수값을 먼저 넣어 주세요'); return; }
     var p = currentPayDraft();
@@ -9188,6 +9641,25 @@
       setDocsWork('tax');
       flashToast('세금 신고로 이동합니다');
     });
+    if ($('btnPayslip')) $('btnPayslip').addEventListener('click', openPayslip_);
+    if ($('btnPayslipPrint')) $('btnPayslipPrint').addEventListener('click', printPayslip_);
+    if ($('btnPayslipPng')) $('btnPayslipPng').addEventListener('click', savePayslipImage_);
+    if ($('btnPayslipClose')) $('btnPayslipClose').addEventListener('click', closePayslip_);
+    if ($('payslipDate')) $('payslipDate').addEventListener('change', refreshPayslipView_);
+    if ($('payslipGreetings')) $('payslipGreetings').addEventListener('click', function (e) {
+      var btn = e.target.closest('[data-payslip-greet]');
+      if (!btn) return;
+      payslipGreetingIndex = parseInt(btn.getAttribute('data-payslip-greet'), 10);
+      if (isNaN(payslipGreetingIndex)) payslipGreetingIndex = -1;
+      renderPayslipGreetings_();
+      refreshPayslipView_();
+    });
+    if ($('payslipOverlay')) $('payslipOverlay').addEventListener('click', function (e) {
+      if (e.target === $('payslipOverlay')) closePayslip_();
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('payslipOverlay') && !$('payslipOverlay').hidden) closePayslip_();
+    });
   }
   var docsUnlockedNow = false;
   var docsPinBuf = '';
@@ -9210,6 +9682,8 @@
       var el = $(id);
       if (el) el.innerHTML = '';
     });
+    closePayslip_();
+    clearPayslipSheets_();
   }
   function setDocsUnlocked(on) {
     if (!on) flushPayrollSheetSave();
@@ -13861,6 +14335,13 @@
     });
   }
   window.addEventListener('beforeprint', function () {
+    var payslipOpen = $('payslipOverlay') && !$('payslipOverlay').hidden;
+    if (document.body.classList.contains('printing-payslip') || payslipOpen) {
+      document.body.classList.add('printing-payslip');
+      document.body.classList.remove('printing-docs');
+      refreshPayslipView_();
+      return;
+    }
     applyReceiptPrintTitle();
     if (document.body.classList.contains('mode-docs')) {
       document.body.classList.add('printing-docs');
@@ -13874,6 +14355,7 @@
   window.addEventListener('afterprint', function () {
     document.title = pageTitle;
     document.body.classList.remove('printing-docs');
+    document.body.classList.remove('printing-payslip');
     fitPreview();
   });
 })();
