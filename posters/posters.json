@@ -1,0 +1,14 @@
+{
+  "note": "포스터를 추가할 때는 PNG 파일을 posters/ 폴더에 넣고 items에 한 줄을 더합니다. 이미 있는 항목은 지우지 않습니다.",
+  "items": [
+    {
+      "id": "incheon-realface-a3-2026-12",
+      "title": "얼굴 균형",
+      "branch": "인천점",
+      "program": "리얼페이스",
+      "date": "2026-12",
+      "size": "A3",
+      "file": "posters/incheon-realface-a3-2026-12.png"
+    }
+  ]
+}
