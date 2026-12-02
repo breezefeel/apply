@@ -91,14 +91,26 @@ assert.strictEqual(has(cls, 'absent'), false);
 
 reset();
 cls = api.memberChipExtraClass(chip({ scheduleSession: '61/60', sessionDisplay: '61/60' }));
-assert.strictEqual(has(cls, 'attended'), false, '61/60 수강 완료 표기 취소선 없음');
-assert.strictEqual(has(cls, 'done'), true, '61/60 색·done은 유지');
+assert.strictEqual(has(cls, 'attended'), true, '61/60 스케줄 출석은 취소선');
+assert.strictEqual(has(cls, 'done'), true);
+assert.strictEqual(has(cls, 'absent'), false);
 assert.strictEqual(api.isMemberCompleted(chip({ scheduleSession: '61/60', sessionDisplay: '61/60' })), true);
 
 reset();
 api.state.completedKeys.k1 = true;
-cls = api.memberChipExtraClass(chip({ scheduleSession: '61/60', sessionDisplay: '61/60' }));
-assert.strictEqual(has(cls, 'attended'), false, '초과 표기는 완료 키와 같이 있어도 취소선 없음');
+cls = api.memberChipExtraClass(chip({ sessionDisplay: '61/60' }));
+assert.strictEqual(has(cls, 'attended'), true, 'completedKeys + 61/60');
+assert.strictEqual(has(cls, 'done'), true);
+
+reset();
+api.state.completedPersonKeys.p1 = true;
+cls = api.memberChipExtraClass(chip({ sessionDisplay: '61/60' }));
+assert.strictEqual(has(cls, 'attended'), true, 'completedPersonKeys + 61/60');
+
+reset();
+cls = api.memberChipExtraClass(chip({ sessionDisplay: '61/60' }));
+assert.strictEqual(has(cls, 'attended'), false, '61/60 표시만으로는 출석이 아니다');
+assert.strictEqual(has(cls, 'done'), false);
 
 reset();
 cls = api.memberChipExtraClass(chip({ scheduleSession: '기타' }));

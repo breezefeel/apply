@@ -9709,24 +9709,15 @@
       return false;
     }
 
-    /** 61/60처럼 사용 회차가 등록 회차를 넘기면 수강 완료 표기. 출석 취소선이 아니다. */
-    function memberChipRatioOverPaid_(text) {
-      var found = String(text || '').match(/(\d+)\s*\/\s*(\d+)/);
-      if (!found) return false;
-      var used = parseInt(found[1], 10);
-      var paid = parseInt(found[2], 10);
-      return paid > 0 && used > paid;
-    }
-
     /** 이름·시간 취소선(.attended)은 실제 출석만.
-        completedKeys·completedPersonKeys·스케줄 N/M·〃 이고, 결석이 아니며,
-        완료·상담·기타 상태 문구와 61/60 같은 초과 표기가 없을 때. */
+        completedKeys·completedPersonKeys·스케줄 N/M·〃.
+        61/60처럼 등록 회차를 넘긴 N/M도 출석이 기록되면 출석이다. 추가 결제만 없는 상태.
+        결석과 완료·상담·기타 상태 문구는 제외. 회차 숫자만 있고 출석 기록이 없으면 제외. */
     function memberChipMarkedAttended_(m) {
       if (!m || isMemberAbsent(m)) return false;
       if (scheduleSessionStatusLabelForChipClient_(m.scheduleSession)) return false;
       var sess = memberChipSessionDisplay_(m);
       if (sess && sess !== '〃' && isNonAttendStatusLabel_(sess)) return false;
-      if (memberChipRatioOverPaid_(m.scheduleSession) || memberChipRatioOverPaid_(sess)) return false;
       if (state.completedKeys && state.completedKeys[memberKey(m)]) return true;
       if (state.completedPersonKeys && state.completedPersonKeys[memberPersonKey(m)]) return true;
       return !!scheduleSessionShowsAttendanceClient(m.scheduleSession);
