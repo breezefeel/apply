@@ -9,6 +9,42 @@
       "date": "2026-12",
       "size": "A3",
       "file": "posters/incheon-realface-a3-2026-12.png"
+    },
+    {
+      "id": "cmt-2027-a3-2026-12",
+      "title": "평가에서 연부, 관절 치료까지",
+      "branch": "약수점",
+      "program": "CMT",
+      "date": "2026-12",
+      "size": "A3",
+      "file": "posters/cmt-2027-a3-2026-12.png"
+    },
+    {
+      "id": "cmt-2027-sns-2026-12",
+      "title": "평가에서 연부, 관절 치료까지",
+      "branch": "약수점",
+      "program": "CMT",
+      "date": "2026-12",
+      "size": "SNS 4:5",
+      "file": "posters/cmt-2027-sns-2026-12.png"
+    },
+    {
+      "id": "ifc-2027-a3-2026-12",
+      "title": "해부학, 근거 기반의 얼굴 수기",
+      "branch": "약수점",
+      "program": "IFC",
+      "date": "2026-12",
+      "size": "A3",
+      "file": "posters/ifc-2027-a3-2026-12.png"
+    },
+    {
+      "id": "ifc-2027-sns-2026-12",
+      "title": "해부학, 근거 기반의 얼굴 수기",
+      "branch": "약수점",
+      "program": "IFC",
+      "date": "2026-12",
+      "size": "SNS 4:5",
+      "file": "posters/ifc-2027-sns-2026-12.png"
     }
   ]
 }
