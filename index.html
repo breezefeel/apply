@@ -8961,6 +8961,9 @@
           phoneLast4: m.phoneLast4,
           pendingFamilySyncTargets: data.pendingFamilySyncTargets || [],
           scheduleSyncMessage: data.scheduleSyncMessage || '',
+          scheduleInstHint: data.scheduleInstHint || '',
+          memberKey: memberKey(m),
+          deferred: !!data.scheduleSyncDeferred,
         };
       }
     }
@@ -13784,9 +13787,54 @@
       }));
     }
 
-    async function retryScheduleSyncFromResult_() {
+    async function retryScheduleSyncFromResult_(runOpts) {
+      runOpts = runOpts || {};
       var ctx = state.pendingScheduleSync;
       var m = state.selected;
+      // v278: 출석 응답 직후 자동 반영 — 버튼 잠금·안내 토스트 없이, 실패할 때만 알림
+      if (runOpts.auto) {
+        if (!ctx) return;
+        var autoData = null;
+        try {
+          autoData = await api({
+            action: 'instructorRetryScheduleSync',
+            suffix8: ctx.suffix8,
+            name: ctx.name,
+            rowKey: ctx.rowKey,
+            phoneLast4: ctx.phoneLast4,
+            scheduleInstHint: ctx.scheduleInstHint || '',
+            pendingFamilySyncTargets: ctx.pendingFamilySyncTargets || [],
+          }, { timeoutMs: 60000, preferPost: true });
+        } catch (autoErr) {
+          autoData = null;
+        }
+        var stillSame = state.selected && memberKey(state.selected) === ctx.memberKey;
+        if (!autoData || !autoData.ok) {
+          toast('스케줄표 자동 반영 실패 — 출석 결과의 「스케줄표 재반영」을 눌러 주세요');
+          if (stillSame && state.lastAttendResultData) {
+            state.lastAttendResultData.scheduleSyncDeferred = false;
+            state.lastAttendResultData.scheduleSyncMessage =
+              (autoData && (autoData.scheduleSyncMessage || autoData.message)) || '자동 반영 실패';
+            refreshInlineAttendResultScheduleSync_();
+          }
+          return;
+        }
+        if (stillSame && state.lastAttendResultData) {
+          Object.assign(state.lastAttendResultData, {
+            scheduleSynced: autoData.scheduleSynced,
+            scheduleSyncDeferred: false,
+            scheduleSyncPartial: !!autoData.partialSync,
+            scheduleSyncStepsSynced: autoData.stepsSynced,
+            scheduleSyncTotalSteps: autoData.totalFamilySyncSteps,
+            pendingFamilySyncTargets: autoData.pendingFamilySyncTargets || [],
+            syncedFamilyTargets: autoData.syncedFamilyTargets || [],
+            scheduleSyncMessage: autoData.scheduleSyncMessage || '',
+          });
+          storePendingScheduleSync_(state.selected, state.lastAttendResultData);
+          refreshInlineAttendResultScheduleSync_();
+        }
+        return;
+      }
       if (!ctx || !m || !m.suffix8) {
         toast('재반영할 스케줄 정보가 없습니다');
         return;
@@ -13805,6 +13853,7 @@
         name: ctx.name,
         rowKey: ctx.rowKey,
         phoneLast4: ctx.phoneLast4,
+        scheduleInstHint: ctx.scheduleInstHint || '',
         pendingFamilySyncTargets: ctx.pendingFamilySyncTargets || [],
       }, {
         timeoutMs: 60000,
@@ -13883,6 +13932,11 @@
 
     function buildScheduleSyncFootnotesHtml_(data) {
       var html = '';
+      if (data.scheduleSynced === false && data.scheduleSyncDeferred) {
+        html += '<p class="attend-result-status ok">스케줄표 반영 중… (출석은 저장됨)</p>';
+        html += '<button type="button" class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="retryScheduleSyncFromResult_()">스케줄표 재반영</button>';
+        return html;
+      }
       if (data.scheduleSynced === false) {
         var syncMsg = data.scheduleSyncMessage || '실패';
         if (data.scheduleSyncPartial && data.scheduleSyncStepsSynced != null && data.scheduleSyncTotalSteps != null) {
@@ -14471,6 +14525,12 @@
           'alimtalk'
         );
         startAttendAlimtalkPoll_(m, data, opts);
+      }
+      // v278: 서버가 스케줄표 반영을 응답 뒤로 미뤘으면 바로 이어서 반영
+      if (data.scheduleSyncDeferred && state.pendingScheduleSync) {
+        setTimeout(function () {
+          retryScheduleSyncFromResult_({ auto: true });
+        }, 300);
       }
     }
 
