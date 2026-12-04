@@ -9206,7 +9206,7 @@
         .replace(/'/g, '&#39;');
     }
     /** 보이는 동안 마지막 보드 동기화 후 자동으로 다시 받는 간격 */
-    var BOARD_AUTO_SYNC_IDLE_MS = 10 * 60 * 1000;
+    var BOARD_AUTO_SYNC_IDLE_MS = 5 * 60 * 1000; // 안전장치: 10분→5분 (화면 포커스·탭 복귀·유휴 시 자동 새로고침)
     var _loadCountdownTimer = null;
     var _loadCountdownStartedAt = 0;
     var _loadCountdownActive = false;
@@ -13185,6 +13185,8 @@
         confirmExtraPass: !!opts.confirmExtraPass,
         confirmSameMemberTwoSlots: !!opts.confirmSameMemberTwoSlots,
         declineSameMemberTwoSlots: !!opts.declineSameMemberTwoSlots,
+        twoSlotClientChecked: !!opts.twoSlotClientChecked,
+        clientView: opts.twoSlotClientChecked && opts.clientView && !opts._recoverAttempt ? opts.clientView : null,
         confirmProceedWithoutNextBooking: !!opts.confirmProceedWithoutNextBooking,
         skipSessionSave: !!opts.skipSessionSave,
         attendRetryOnly: !!opts.attendRetryOnly,
@@ -13644,6 +13646,7 @@
       var pending = dismissOnly ? null : _pendingCompleteSession;
       document.getElementById('sameMemberTwoSlotModal').classList.remove('open');
       _pendingCompleteSession = null;
+      if (pending && pending.opts && pending.opts._twoSlotFromClient) return; // 앱 판단 확인창 — 닫으면 아무 처리 안 함
       if (pending && pending.data) {
         applyCompleteSessionResult(pending.member, pending.data);
         showAttendResult(pending.member, Object.assign({}, pending.data, {
@@ -13681,7 +13684,7 @@
         var twoOpts = Object.assign({}, pending.opts || {}, {
           confirmSameMemberTwoSlots: true,
           attendPassCount: 2,
-          skipSessionSave: true,
+          skipSessionSave: pending.opts && pending.opts._twoSlotFromClient ? !!pending.opts.skipSessionSave : true,
           rowKey: pending.opts && pending.opts.rowKey,
           phoneLast4: pending.opts && pending.opts.phoneLast4,
           attendAlimtalk: pending.opts && pending.opts.attendAlimtalk,
@@ -13697,7 +13700,7 @@
       await runCompleteSession(pending.member, mergedProgressMapForSave(), Object.assign({}, pending.opts || {}, {
         declineSameMemberTwoSlots: true,
         attendPassCount: 1,
-        skipSessionSave: true,
+        skipSessionSave: pending.opts && pending.opts._twoSlotFromClient ? !!pending.opts.skipSessionSave : true,
         rowKey: pending.opts && pending.opts.rowKey,
         phoneLast4: pending.opts && pending.opts.phoneLast4,
         attendAlimtalk: pending.opts && pending.opts.attendAlimtalk,
@@ -14544,7 +14547,87 @@
         openMultiPassModal(m, progress, opts);
         return;
       }
+      // 안전장치: 오늘 목록이 5분 넘게 묵었으면 앱 판단을 쓰지 않음 → 서버가 시트를 직접 보고 판단 (clientTwoSlotDecision_)
+      // 속도: 같은 이름 2칸(2회 소모) 여부를 서버 왕복 없이 오늘 보드 데이터로 즉시 판단
+      var twoSlot = clientTwoSlotDecision_(m, opts);
+      if (twoSlot.decided) {
+        opts = Object.assign({}, opts, {
+          twoSlotClientChecked: true,
+          // 서버가 쓰기 전에 시트와 대조할 "앱이 본 상태" — 다르면 서버가 쓰지 않고 stale 응답
+          clientView: buildAttendClientView_(m, !!twoSlot.ask),
+        });
+        if (twoSlot.ask) {
+          openSameMemberTwoSlotModal(twoSlot.message, m, progress, { ok: true }, Object.assign({}, opts, { _twoSlotFromClient: true }));
+          return;
+        }
+      }
       await executeCompleteSession(m, progress, opts);
+    }
+
+    /**
+     * 같은 이름·전화가 오늘 보드에 2칸 이상이면 2회 소모 확인창을 바로 띄운다 (서버 detectSameMemberExtensionTwoSlotPrompt_ 와 같은 조건).
+     * decided=false 이면(보드 정보 부족) 예전처럼 서버가 판단한다.
+     */
+    var ATTEND_BOARD_MAX_AGE_MS = 5 * 60 * 1000;
+
+    /** 보드(오늘 목록)에 있는 같은 회원 최신 칸 — 선택 회원 객체엔 출석수가 갱신 안 될 수 있음 */
+    function boardEntryForMember_(m) {
+      var mk = memberKey(m);
+      var list = [];
+      try { list = todayMembers() || []; } catch (ignoreList) {}
+      return list.find(function (x) { return memberKey(x) === mk; }) || m;
+    }
+
+    function buildAttendClientView_(m, twoSlotFromClient) {
+      var b = boardEntryForMember_(m);
+      return {
+        rowKey: b.rowKey || b.rowIndex || m.rowKey || m.rowIndex || '',
+        attend: b.attend != null ? b.attend : m.attend,
+        payRounds: b.payRounds != null ? b.payRounds : m.payRounds,
+        times: String(b.time || m.time || ''),
+        twoSlotFromClient: !!twoSlotFromClient,
+        boardBuiltAt: (state.board && state.board.builtAt) || '',
+      };
+    }
+
+    function clientTwoSlotDecision_(m, opts) {
+      opts = opts || {};
+      var none = { decided: false, ask: false };
+      if (!m || !m.suffix8) return none;
+      // 서버가 안전장치(v280+)를 지원하고, 방금 서버에서 받은 목록일 때만 앱에서 판단
+      if (!(state.board && state.board.features && state.board.features.twoSlotClient)) return none;
+      if (state.boardFromCache || !state.boardOnline) return none;
+      if (Date.now() - (state.lastBoardSyncAt || 0) > ATTEND_BOARD_MAX_AGE_MS) return none;
+      if (state.completedKeys && state.completedKeys[memberKey(m)]) return none; // 이번 화면에서 이미 출석함 — 서버가 판단
+      if (opts.twoSlotClientChecked || opts.confirmSameMemberTwoSlots || opts.declineSameMemberTwoSlots) return none;
+      if (opts.confirmExtraPass || opts.attendRetryOnly || opts.confirmFamilyAll || opts._recoverAttempt) return none;
+      if ((resolveAttendPassCount(opts) || 1) > 1) return none;
+      if (resolveFamilyCoAttendNames_(m, opts).length) return none;
+      var timeText = String(m.time || '').trim();
+      if (!timeText) return none; // 보드에 없는 회원 — 서버가 판단
+      var slots = timeText.split(/\s*,\s*/).filter(Boolean);
+      if (slots.length < 2) return { decided: true, ask: false }; // 1칸 — 확인 불필요
+      if (m.usesDualSlot) return { decided: true, ask: false }; // 80분 등 정책 2칸(1회+〃) — 확인 없음
+      if (memberHasTodayAttendanceClient_(m)) return { decided: true, ask: false };
+      var lines = String(m.scheduleSession || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+      var hasStamp = lines.some(function (ln) {
+        return scheduleSessionShowsRealAttendCountClient_(ln) || ln === '〃';
+      });
+      if (hasStamp) return { decided: true, ask: false };
+      var bEntry = boardEntryForMember_(m);
+      var att = parseInt(bEntry.attend, 10);
+      var pay = parseInt(bEntry.payRounds, 10);
+      var preview = '';
+      if (!isNaN(att) && pay > 0) preview = '\n\n예정 표시: ' + (att + 1) + '/' + pay + ' → ' + (att + 2) + '/' + pay;
+      var isPark = String(m.instructorName || '').indexOf('박준규') !== -1;
+      return {
+        decided: true,
+        ask: true,
+        message:
+          '「' + String(m.name || '').trim() + '」님 스케줄에 같은 이름이 두 칸 있습니다.\n' +
+          (isPark ? '출석 체크 시 2회 출석 처리 할까요?' : '30분 연장으로 2회차를 소모할까요?') +
+          preview,
+      };
     }
 
     async function executeCompleteSession(m, progress, opts) {
@@ -14683,6 +14766,17 @@
         }
         showAttendResult(m, data, opts);
         state.activeCompleteVisitKey = '';
+        return;
+      }
+      if (data.staleClientView) {
+        // 안전장치: 시트가 화면과 달라 서버가 아무것도 쓰지 않음 → 목록 새로 불러오고 다시 누르게 안내
+        state.activeCompleteVisitKey = '';
+        showAttendResult(m, Object.assign({}, data, {
+          completed: false,
+          attendMessage: data.attendMessage || '시트 내용이 바뀌어 화면을 새로 불렀어요. 다시 출석을 눌러 주세요.',
+        }), opts);
+        toast(data.attendMessage || '시트 내용이 바뀌어 화면을 새로 불렀어요. 다시 출석을 눌러 주세요.');
+        loadBoard({ silent: true, keepSelection: true });
         return;
       }
       if (data.needPhoneSelect && (data.candidates || []).length) {

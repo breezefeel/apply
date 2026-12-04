@@ -10,7 +10,7 @@ const html = fs.readFileSync(htmlPath, 'utf8');
 const idleMatch = html.match(/var BOARD_AUTO_SYNC_IDLE_MS = (\d+) \* (\d+) \* (\d+);/);
 assert.ok(idleMatch, 'BOARD_AUTO_SYNC_IDLE_MS 상수가 있어야 한다');
 const IDLE = Number(idleMatch[1]) * Number(idleMatch[2]) * Number(idleMatch[3]);
-assert.strictEqual(IDLE, 10 * 60 * 1000);
+assert.strictEqual(IDLE, 5 * 60 * 1000);
 assert.doesNotMatch(html, /12 \* 60 \* 1000/);
 
 const startMark = '/* board-auto-sync:start */';
@@ -26,7 +26,7 @@ const api = new Function(
 
 assert.strictEqual(api.boardAutoSyncWaitMs_(0, 5_000, IDLE), IDLE);
 assert.strictEqual(api.boardAutoSyncWaitMs_(1_000, 1_000, IDLE), IDLE);
-assert.strictEqual(api.boardAutoSyncWaitMs_(1_000, 1_000 + 3 * 60 * 1000, IDLE), 7 * 60 * 1000);
+assert.strictEqual(api.boardAutoSyncWaitMs_(1_000, 1_000 + 3 * 60 * 1000, IDLE), IDLE - 3 * 60 * 1000);
 assert.strictEqual(api.boardAutoSyncWaitMs_(1_000, 1_000 + IDLE, IDLE), IDLE);
 assert.strictEqual(api.boardAutoSyncWaitMs_(1_000, 1_000 + IDLE + 5 * 60 * 1000, IDLE), IDLE);
 assert.ok(api.boardAutoSyncWaitMs_(1_000, 1_000 + IDLE - 1, IDLE) > 0);
@@ -59,7 +59,7 @@ assert.strictEqual(blocked.waitMs, IDLE);
 const early = api.planBoardAutoSyncTick_(ctx({ now: 10_000 + 4 * 60 * 1000 }));
 assert.strictEqual(early.load, false);
 assert.strictEqual(early.schedule, true);
-assert.strictEqual(early.waitMs, 6 * 60 * 1000);
+assert.strictEqual(early.waitMs, IDLE - 4 * 60 * 1000);
 
 assert.strictEqual(api.boardAutoSyncFieldBlocks_('INPUT', 'search', { searchFocused: true }), true);
 assert.strictEqual(api.boardAutoSyncFieldBlocks_('', '', { searchPending: true }), true);
@@ -75,7 +75,7 @@ assert.strictEqual(api.boardAutoSyncFieldBlocks_('INPUT', 'button', {}), false);
 assert.strictEqual(api.boardAutoSyncFieldBlocks_('BUTTON', '', {}), false);
 assert.strictEqual(api.boardAutoSyncFieldBlocks_('', '', {}), false);
 
-// 보이는 채로 두면 마지막 동기화 후 10분마다 한 번씩만 부른다.
+// 보이는 채로 두면 마지막 동기화 후 IDLE(5분)마다 한 번씩만 부른다.
 (function simulateVisibleIdle() {
   let now = 1_000_000;
   let last = now;
@@ -88,10 +88,10 @@ assert.strictEqual(api.boardAutoSyncFieldBlocks_('', '', {}), false);
     timerAt = now + wait;
   }
   schedule();
-  const end = now + 40 * 60 * 1000;
+  const end = now + IDLE * 4;
   let steps = 0;
   while (timerAt != null && timerAt <= end) {
-    assert.ok(++steps < 10, '10분보다 자주 돌면 안 된다');
+    assert.ok(++steps < 10, 'IDLE보다 자주 돌면 안 된다');
     now = timerAt;
     timerAt = null;
     const plan = api.planBoardAutoSyncTick_(ctx({
