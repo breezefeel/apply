@@ -8964,6 +8964,9 @@
           scheduleInstHint: data.scheduleInstHint || '',
           memberKey: memberKey(m),
           deferred: !!data.scheduleSyncDeferred,
+          // v281: 2회 출석도 스케줄표 반영을 응답 뒤로 — 몇 회차부터 몇 번 썼는지 함께 보관
+          multiPassesApplied: data.scheduleSyncMulti ? data.scheduleSyncMulti.passesApplied : null,
+          multiStartAttend: data.scheduleSyncMulti ? data.scheduleSyncMulti.startAttend : null,
         };
       }
     }
@@ -13186,6 +13189,7 @@
         confirmSameMemberTwoSlots: !!opts.confirmSameMemberTwoSlots,
         declineSameMemberTwoSlots: !!opts.declineSameMemberTwoSlots,
         twoSlotClientChecked: !!opts.twoSlotClientChecked,
+        deferMultiScheduleSync: true, // v281: 같은 회원 2회 출석도 스케줄표 반영을 응답 뒤로 (서버 v281+만 사용)
         clientView: opts.twoSlotClientChecked && opts.clientView && !opts._recoverAttempt ? opts.clientView : null,
         confirmProceedWithoutNextBooking: !!opts.confirmProceedWithoutNextBooking,
         skipSessionSave: !!opts.skipSessionSave,
@@ -13806,6 +13810,8 @@
             rowKey: ctx.rowKey,
             phoneLast4: ctx.phoneLast4,
             scheduleInstHint: ctx.scheduleInstHint || '',
+            multiPassesApplied: ctx.multiPassesApplied,
+            multiStartAttend: ctx.multiStartAttend,
             pendingFamilySyncTargets: ctx.pendingFamilySyncTargets || [],
           }, { timeoutMs: 60000, preferPost: true });
         } catch (autoErr) {
@@ -13857,6 +13863,8 @@
         rowKey: ctx.rowKey,
         phoneLast4: ctx.phoneLast4,
         scheduleInstHint: ctx.scheduleInstHint || '',
+        multiPassesApplied: ctx.multiPassesApplied,
+        multiStartAttend: ctx.multiStartAttend,
         pendingFamilySyncTargets: ctx.pendingFamilySyncTargets || [],
       }, {
         timeoutMs: 60000,
