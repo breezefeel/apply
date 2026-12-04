@@ -9206,7 +9206,7 @@
         .replace(/'/g, '&#39;');
     }
     /** 보이는 동안 마지막 보드 동기화 후 자동으로 다시 받는 간격 */
-    var BOARD_AUTO_SYNC_IDLE_MS = 10 * 60 * 1000;
+    var BOARD_AUTO_SYNC_IDLE_MS = 5 * 60 * 1000; // 안전장치: 10분→5분 (화면 포커스·탭 복귀·유휴 시 자동 새로고침)
     var _loadCountdownTimer = null;
     var _loadCountdownStartedAt = 0;
     var _loadCountdownActive = false;
@@ -14547,12 +14547,7 @@
         openMultiPassModal(m, progress, opts);
         return;
       }
-      // 안전장치: 오늘 목록을 5분 넘게 안 불렀으면 출석 전에 한 번 새로 불러옴 (시트 수정·재결제 반영)
-      if (!opts._recoverAttempt && !opts.twoSlotClientChecked && isBoardDateToday_() &&
-          Date.now() - (state.lastBoardSyncAt || 0) > ATTEND_BOARD_MAX_AGE_MS) {
-        await refreshBoardBeforeAttend_();
-        if (state.selected && memberKey(state.selected) === memberKey(m)) m = state.selected;
-      }
+      // 안전장치: 오늘 목록이 5분 넘게 묵었으면 앱 판단을 쓰지 않음 → 서버가 시트를 직접 보고 판단 (clientTwoSlotDecision_)
       // 속도: 같은 이름 2칸(2회 소모) 여부를 서버 왕복 없이 오늘 보드 데이터로 즉시 판단
       var twoSlot = clientTwoSlotDecision_(m, opts);
       if (twoSlot.decided) {
@@ -14574,16 +14569,6 @@
      * decided=false 이면(보드 정보 부족) 예전처럼 서버가 판단한다.
      */
     var ATTEND_BOARD_MAX_AGE_MS = 5 * 60 * 1000;
-
-    /** 출석 직전 목록 새로고침 — 최대 10초만 기다리고, 못 불러오면 서버 판단으로 진행 */
-    async function refreshBoardBeforeAttend_() {
-      try {
-        await Promise.race([
-          loadBoard({ silent: true, keepSelection: true }),
-          new Promise(function (resolve) { setTimeout(resolve, 10000); }),
-        ]);
-      } catch (ignoreRefresh) {}
-    }
 
     /** 보드(오늘 목록)에 있는 같은 회원 최신 칸 — 선택 회원 객체엔 출석수가 갱신 안 될 수 있음 */
     function boardEntryForMember_(m) {
