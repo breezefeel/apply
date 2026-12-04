@@ -3164,13 +3164,17 @@
   </div>
 
   <div class="toast" id="toast"></div>
+  <div id="attendTimingLine" aria-hidden="true" style="display:none;position:fixed;left:6px;right:6px;bottom:4px;z-index:50;font-size:10px;line-height:1.35;color:#6b7280;background:rgba(255,255,255,.88);border-radius:6px;padding:3px 6px;pointer-events:none;word-break:keep-all;"></div>
 
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
     /** GitHub Pages 배포 확인용 — 오류 메시지에 표시됨 */
     const INSTRUCTOR_HTML_BUILD = '2026-10-08-history-asc-scroll';
     /** 오늘의 회원 칩 선택 전 히스토리·다음예약 미리 로드 (동시 요청 수) */
-    const MEMBER_EXTRAS_PREFETCH_CONCURRENCY = 2;
+    const MEMBER_EXTRAS_PREFETCH_CONCURRENCY = 1;
+    /** 앱을 열 때 한꺼번에 30여 건을 보내면 Apps Script가 서로 느려져 출석까지 느려진다 — 아직 출석 전인 가까운 회원만 */
+    const MEMBER_EXTRAS_PREFETCH_MAX = 8;
+    const MEMBER_EXTRAS_PREFETCH_START_DELAY_MS = 1500;
     const PROGRAM_PLAN_SLOT_COUNT = 5;
     var _programPlanSaveSlot = 1;
     var _programPlanLoadDirectorTab = 'sangmin';
@@ -7761,23 +7765,38 @@
       var gen = ++_memberExtrasPrefetchGen;
       setTimeout(function () {
         prefetchTodayMemberExtras_(gen);
-      }, 120);
+      }, MEMBER_EXTRAS_PREFETCH_START_DELAY_MS);
+    }
+
+    /** 출석 처리 중에는 미리 불러오기를 멈춰 서버를 비워 둔다 (끝나면 이어서). 세대가 바뀌면 false */
+    var _scheduleSyncAutoBusy_ = false;
+    async function waitWhileAttendBusy_(gen) {
+      var waited = 0;
+      while ((_completeSessionInFlight || state.attendProcessing || _scheduleSyncAutoBusy_) && waited < 120000) {
+        if (gen !== _memberExtrasPrefetchGen) return false;
+        await sleepMs_(1000);
+        waited += 1000;
+      }
+      return gen === _memberExtrasPrefetchGen;
     }
 
     async function prefetchTodayMemberExtras_(gen) {
       if (gen !== _memberExtrasPrefetchGen) return;
       var list = todayMembers().filter(function (m) {
-        return m && m.suffix8;
+        // 이미 출석한 회원은 다시 열 일이 드물다 — 선택하면 그때 불러온다
+        return m && m.suffix8 && !m.attendedToday && !m.sessionCompleted;
       });
       if (!list.length) return;
       list.sort(function (a, b) {
         return parseTime(a.time) - parseTime(b.time) ||
           String(a.name || '').localeCompare(String(b.name || ''), 'ko');
       });
+      if (list.length > MEMBER_EXTRAS_PREFETCH_MAX) list = list.slice(0, MEMBER_EXTRAS_PREFETCH_MAX);
       var i = 0;
       async function worker() {
         while (i < list.length) {
           if (gen !== _memberExtrasPrefetchGen) return;
+          if (!(await waitWhileAttendBusy_(gen))) return;
           var m = list[i++];
           try {
             await ensureMemberDetailCached_(m);
@@ -13802,6 +13821,8 @@
       if (runOpts.auto) {
         if (!ctx) return;
         var autoData = null;
+        var tSync0 = Date.now();
+        _scheduleSyncAutoBusy_ = true;
         try {
           autoData = await api({
             action: 'instructorRetryScheduleSync',
@@ -13817,6 +13838,8 @@
         } catch (autoErr) {
           autoData = null;
         }
+        _scheduleSyncAutoBusy_ = false;
+        recordAttendTiming_('sync', { syncMs: Date.now() - tSync0, server: autoData && autoData.timing });
         var stillSame = state.selected && memberKey(state.selected) === ctx.memberKey;
         if (!autoData || !autoData.ok) {
           toast('스케줄표 자동 반영 실패 — 출석 결과의 「스케줄표 재반영」을 눌러 주세요');
@@ -14198,6 +14221,98 @@
       document.body.style.overflow = '';
     }
 
+    /* attend-timing:start */
+    /** 출석 속도 측정 — 서버가 응답에 실어 보낸 timing(구간·밀리초)과 앱 쪽 시간을 한 줄로 보여 준다. 개인정보 없음 */
+    var ATTEND_TIMING_LINE_ON = true; // 측정이 끝나면 false (또는 기기에서 localStorage attendTiming=0)
+    var ATTEND_TIMING_ATTEND_LABELS_ = [
+      ['completeSession staleGuard', '시트대조'],
+      ['completeSession saveSession', '진도저장'],
+      ['completeSession nextBooking', '다음예약'],
+      ['completeSession twoSlotCheck', '2칸판단'],
+      ['completeSession lockWait', '잠금대기'],
+      ['completeSession attend', '출석쓰기'],
+      ['completeSession scheduleSync+unlock', '스케줄(응답내)'],
+      ['completeSession post count', '후처리-횟수'],
+      ['completeSession post dualPolicy', '후처리-정책'],
+      ['completeSession post summary', '후처리-요약'],
+      ['completeSession post pinClear', '후처리-고정해제'],
+    ];
+    var ATTEND_TIMING_SYNC_LABELS_ = [
+      ['sync resolveMemberContext', '회원확인'],
+      ['sync findTodaySlots', '칸찾기'],
+      ['sync pickHits+applyCells', '칸쓰기'],
+      ['sync flush', '저장반영'],
+      ['sync payrollStats(deferred mark)', '통계표시'],
+    ];
+    function attendTimingSec_(ms) {
+      return (Math.round(Number(ms || 0) / 100) / 10).toFixed(1);
+    }
+    function attendTimingServerPart_(timing, labels) {
+      if (!timing || typeof timing.totalMs !== 'number') return '서버 정보 없음(서버 v282 필요)';
+      var steps = Array.isArray(timing.steps) ? timing.steps : [];
+      var picked = [];
+      var sum = 0;
+      labels.forEach(function (pair) {
+        var found = null;
+        steps.forEach(function (st) { if (st && st[0] === pair[0]) found = st; });
+        if (found && typeof found[1] === 'number') {
+          sum += found[1];
+          if (found[1] >= 300) picked.push(pair[1] + ' ' + attendTimingSec_(found[1]));
+        }
+      });
+      var rest = Math.max(0, timing.totalMs - sum);
+      if (rest >= 500) picked.push('기타 ' + attendTimingSec_(rest));
+      return '서버 ' + attendTimingSec_(timing.totalMs) + (picked.length ? '(' + picked.join('·') + ')' : '');
+    }
+    function formatAttendTimingLine_(t) {
+      if (!t) return '';
+      var parts = [];
+      if (t.apiMs != null) {
+        parts.push('⏱ 출석 ' + attendTimingSec_((t.prepMs || 0) + t.apiMs) + '초 = 준비 ' + attendTimingSec_(t.prepMs || 0) +
+          ' + 통신 ' + attendTimingSec_(t.apiMs) + ' [' + attendTimingServerPart_(t.server, ATTEND_TIMING_ATTEND_LABELS_) + ']');
+      }
+      if (t.syncMs != null) {
+        parts.push('스케줄 ' + attendTimingSec_(t.syncMs) + '초 [' + attendTimingServerPart_(t.syncServer, ATTEND_TIMING_SYNC_LABELS_) + ']');
+      }
+      if (t.totalMs != null) parts.push('전체 ' + attendTimingSec_(t.totalMs) + '초');
+      return parts.join(' → ');
+    }
+    /* attend-timing:end */
+
+    function recordAttendTiming_(kind, info) {
+      try {
+        if (kind === 'start') {
+          state.attendTiming = { pressAt: info.pressAt };
+          return;
+        }
+        var t = state.attendTiming;
+        if (!t) return;
+        if (kind === 'attend') {
+          t.prepMs = info.prepMs;
+          t.apiMs = info.apiMs;
+          t.server = info.server || null;
+          t.totalMs = Date.now() - t.pressAt;
+        } else if (kind === 'sync') {
+          t.syncMs = info.syncMs;
+          t.syncServer = info.server || null;
+          t.totalMs = Date.now() - t.pressAt;
+        }
+        var line = formatAttendTimingLine_(t);
+        try { console.log('[attend-timing]', line, JSON.stringify({ server: t.server, syncServer: t.syncServer })); } catch (ignoreLog) {}
+        paintAttendTimingLine_(line);
+      } catch (ignoreTiming) {}
+    }
+
+    function paintAttendTimingLine_(line) {
+      var on = ATTEND_TIMING_LINE_ON;
+      try { if (localStorage.getItem('attendTiming') === '0') on = false; } catch (ignoreLs) {}
+      var el = document.getElementById('attendTimingLine');
+      if (!el) return;
+      if (!on || !line) { el.style.display = 'none'; return; }
+      el.textContent = line;
+      el.style.display = 'block';
+    }
+
     /** 출석 처리 Apps Script 왕복 예상 시간(초) — UI 카운트다운 */
     var ATTEND_PROCESS_EST_SEC = 60;
     /** 타임아웃 후 서버 상태 복구 재시도 최대 횟수 (무한 루프 방지) */
@@ -14250,6 +14365,8 @@
     var _attendProcessingStartedAt = 0;
     var _attendRequestGen = 0;
     var _alimtalkPollTimer = null;
+    /** 발송 확인 폴링 간격 — 알림톡은 5분 트리거가 보내므로 5초마다 12번(회원정보 전체 읽기)보다 점점 늘려 서버 부담을 줄인다 */
+    var ALIMTALK_POLL_DELAYS_MS_ = [8000, 12000, 20000, 30000, 30000, 30000, 30000, 30000, 30000, 30000];
     var _alimtalkPollGen = 0;
 
     function stopAttendAlimtalkPoll_() {
@@ -14293,7 +14410,7 @@
       stopAttendAlimtalkPoll_();
       var pollGen = _alimtalkPollGen;
       var attempts = 0;
-      var maxAttempts = 12;
+      var maxAttempts = ALIMTALK_POLL_DELAYS_MS_.length;
 
       async function tick() {
         if (pollGen !== _alimtalkPollGen) return;
@@ -14330,10 +14447,10 @@
           }
         } catch (e) {}
         if (pollGen !== _alimtalkPollGen) return;
-        _alimtalkPollTimer = setTimeout(tick, 5000);
+        _alimtalkPollTimer = setTimeout(tick, ALIMTALK_POLL_DELAYS_MS_[Math.min(attempts, ALIMTALK_POLL_DELAYS_MS_.length - 1)]);
       }
 
-      _alimtalkPollTimer = setTimeout(tick, 5000);
+      _alimtalkPollTimer = setTimeout(tick, ALIMTALK_POLL_DELAYS_MS_[0]);
     }
 
     function isAttendRequestActive_(gen) {
@@ -14658,6 +14775,7 @@
         }
         _completeSessionInFlight = true;
         armAttendNextBookingScrollOnce_();
+        recordAttendTiming_('start', { pressAt: Date.now() });
       }
       var myGen = ++_attendRequestGen;
       state.attendRecoverAttempt = recoverAttempt;
@@ -14707,10 +14825,18 @@
           }
         }
       }
+      var tApi0 = Date.now();
       const data = await api(completeSessionPayload(m, progress, opts), {
         timeoutMs: attendApiTimeoutMs_(recoverAttempt, opts),
         preferPost: true,
       });
+      if (recoverAttempt === 0) {
+        recordAttendTiming_('attend', {
+          prepMs: state.attendTiming ? tApi0 - state.attendTiming.pressAt : 0,
+          apiMs: Date.now() - tApi0,
+          server: data && data.timing,
+        });
+      }
       if (!isAttendRequestActive_(myGen)) {
         releaseCompleteSessionInFlight_();
         return;
