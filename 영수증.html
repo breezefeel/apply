@@ -900,6 +900,10 @@
     border-radius: 10px; padding: 10px 11px; font-size: 14px;
     color: var(--ink); line-height: 1.55; margin-top: 8px;
   }
+  .sms-course-row { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .sms-course-row[hidden] { display: none !important; }
+  .sms-course-label { font-size: 12px; font-weight: 800; color: var(--mute); flex: none; }
+  #btnSmsCopy { flex: 0 0 auto; min-width: 72px; }
   .sms-optout {
     width: 100%; border: 1px solid #e2ddd3; background: #faf9f6;
     border-radius: 10px; padding: 9px 11px; font-size: 14px;
@@ -2579,7 +2583,11 @@
       <p class="ocr-status no-print" id="ocrStatus"></p>
       <section class="card no-print" id="smsPanel" hidden>
         <div class="reply-label"><span id="smsTitle">수강생 문자</span></div>
-        <p class="cert-lead" id="smsLead">신청서 알림톡과 별도입니다. 안내를 고른 뒤 내용을 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.</p>
+        <p class="cert-lead" id="smsLead">신청서 알림톡과 별도입니다. 과정을 고른 뒤 안내를 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.</p>
+        <div class="sms-course-row" id="smsCourseRow" hidden>
+          <span class="sms-course-label">과정</span>
+          <div class="chips" id="smsCourses"></div>
+        </div>
         <div class="chips" id="smsTemplates"></div>
         <textarea class="sms-text" id="smsText"></textarea>
         <p class="cert-note" id="smsCount"></p>
@@ -2595,6 +2603,7 @@
           <input class="sms-optout" id="smsOptout" type="text" inputmode="tel" placeholder="080-000-0000" autocomplete="off">
         </div>
         <div class="cert-actions">
+          <button type="button" class="btn btn-ghost" id="btnSmsCopy">복사</button>
           <button type="button" class="btn btn-print" id="btnSmsSend">보내기</button>
         </div>
         <p class="ocr-status" id="smsStatus"></p>
@@ -3925,10 +3934,18 @@
     return consultBranch === 'cmt' || consultBranch === 'ifc' || consultBranch === 'real';
   }
   var ACADEMY_ASK = '일정·수강료·현장 준비 관련해서 궁금한 점 있으신가요?';
-  function academyWeekNotice_(courseName, url) {
-    return [
+  function academyWeekNotice_(courseName, url, opts) {
+    opts = opts || {};
+    var lines = [
       '안녕하세요.',
-      courseName + ' 수업이 1주일 앞으로 다가왔습니다.',
+      courseName + ' 수업이 1주일 앞으로 다가왔습니다.'
+    ];
+    if (opts.schedule || opts.place) {
+      lines.push('');
+      if (opts.schedule) lines.push('일정: ' + opts.schedule);
+      if (opts.place) lines.push('장소: ' + opts.place);
+    }
+    lines.push(
       '',
       '스케줄 변동 없이 참여하시는지 확인 부탁드립니다.',
       '일정이 어려우시면 오늘 저녁까지는 알려 주세요.',
@@ -3937,10 +3954,11 @@
       url,
       '',
       '교육에서 뵙겠습니다.',
-      '',
-      '교육장 오는길',
-      'https://blog.naver.com/allenjoy/224307689748'
-    ].join('\n');
+      ''
+    );
+    if (opts.wayLines && opts.wayLines.length) lines.push.apply(lines, opts.wayLines);
+    else lines.push('교육장 오는길', 'https://blog.naver.com/allenjoy/224307689748');
+    return lines.join('\n');
   }
   var ACADEMY_BANK = '우리 583-373-1970-2001';
   var ACADEMY_DEPOSIT = [
@@ -7012,6 +7030,7 @@
   }
   var SMS_WAY = 'https://blog.naver.com/allenjoy/224307689748';
   var smsTemplateId = {};
+  var smsCourseId = {};
   var smsEdits = {};
   var smsPeople = [];
   var smsChecked = {};
@@ -7019,11 +7038,15 @@
   var smsLoadGen = 0;
   var smsSending = false;
   function smsCourseName() {
+    var course = smsCurrentCourse();
+    if (course && course.name) return course.name;
     if (consultBranch === 'cmt') return 'CMT 임상도수치료';
     if (consultBranch === 'ifc') return 'IFC 얼굴교정';
     return 'Re:Al 움직임';
   }
   function smsVideoUrl() {
+    var course = smsCurrentCourse();
+    if (course && course.video) return course.video;
     if (consultBranch === 'cmt') return 'https://cafe.naver.com/ksnim/1076';
     if (consultBranch === 'ifc') return 'https://cafe.naver.com/ifc/51';
     return 'https://cafe.naver.com/koreaposture/359';
@@ -7135,17 +7158,113 @@
     ].join('\n') });
     return items;
   }
-  function smsTemplates() {
-    if (isMemberBranch()) return memberSmsTemplates();
-    var name = smsCourseName();
+  /* academy-sms:start */
+  function academySmsCourses_(branch) {
+    if (branch === 'cmt') {
+      return [
+        {
+          id: 'fall', label: '하반기', kind: 'regular',
+          name: 'CMT 임상도수치료',
+          schedule: '9월 시작 · 09:00–18:00',
+          place: '삼육보건대학교 (서울 동대문구)',
+          prep: '실습 복장, 필기도구, 개인 수건',
+          prepExtra: '',
+          video: 'https://cafe.naver.com/ksnim/1076',
+          branchKey: ''
+        },
+        {
+          id: 'spring', label: '상반기', kind: 'regular',
+          name: 'CMT 임상도수치료',
+          schedule: '3월 시작 · 09:00–18:00',
+          place: '삼육보건대학교 (서울 동대문구)',
+          prep: '실습 복장, 필기도구, 개인 수건',
+          prepExtra: '',
+          video: 'https://cafe.naver.com/ksnim/1076',
+          branchKey: ''
+        }
+      ];
+    }
+    if (branch === 'ifc') {
+      return [
+        {
+          id: 'fall', label: '하반기', kind: 'regular',
+          name: 'IFC 얼굴교정',
+          schedule: '11월 8·22·29일(일요일) 10:00–17:00',
+          place: '약수역 도보 약 3분',
+          prep: '실습 복장, 필기도구, 개인 수건',
+          prepExtra: '얼굴 실습이 있어 화장은 지우고 오시면 편합니다.',
+          video: 'https://cafe.naver.com/ifc/51',
+          weekVideo: 'https://cafe.naver.com/ifc/52',
+          branchKey: 'yaksu'
+        },
+        {
+          id: 'spring', label: '상반기', kind: 'regular',
+          name: 'IFC 얼굴교정',
+          schedule: '4월 시작 · 10:00–17:00',
+          place: '약수역 도보 약 3분',
+          prep: '실습 복장, 필기도구, 개인 수건',
+          prepExtra: '얼굴 실습이 있어 화장은 지우고 오시면 편합니다.',
+          video: 'https://cafe.naver.com/ifc/51',
+          weekVideo: 'https://cafe.naver.com/ifc/52',
+          branchKey: 'yaksu'
+        }
+      ];
+    }
+    if (branch === 'real') {
+      return [
+        {
+          id: 'oneday', label: '원데이', kind: 'oneday',
+          name: 'Re:Al 원데이 패시브 스트레칭',
+          schedule: '12월 13일(일) 10:00–17:00',
+          place: '리얼무브먼트 약수점',
+          prep: '움직이기 편한 복장',
+          prepExtra: '',
+          video: 'https://cafe.naver.com/koreaposture/359',
+          branchKey: 'yaksu'
+        },
+        {
+          id: 'regular', label: '정규', kind: 'regular',
+          name: 'Re:Al 움직임',
+          schedule: '6월 · 12월 시작 · 10:00–17:00',
+          place: '리얼무브먼트 약수점',
+          prep: '움직이기 편한 복장',
+          prepExtra: '',
+          video: 'https://cafe.naver.com/koreaposture/359',
+          branchKey: 'yaksu'
+        }
+      ];
+    }
+    return [];
+  }
+  function academySmsBranchWay_(branchKey, branches) {
+    var b = branchKey && branches && branches[branchKey];
+    if (!b) return null;
+    return [
+      '오시는 길',
+      '주소: ' + b.where,
+      '주차: ' + String(b.parking || '').replace('\n', ' '),
+      '지도: ' + b.map
+    ];
+  }
+  function academySmsWay_(course, branches, blogUrl, fallbackLabel) {
+    return academySmsBranchWay_(course && course.branchKey, branches) || [fallbackLabel || '오는 길', blogUrl];
+  }
+  function academyStudentTemplates_(branch, courseId, branches, blogUrl) {
+    var courses = academySmsCourses_(branch);
+    var course = null;
+    var i;
+    for (i = 0; i < courses.length; i++) if (courses[i].id === courseId) course = courses[i];
+    if (!course) course = courses[0];
+    if (!course) return [];
+    var name = course.name;
     var items = {};
-    if (consultBranch === 'ifc') {
+    if (branch === 'ifc') {
       items.anatomy = { id: 'anatomy', label: '3주 전 해부학', text: [
         '안녕하세요. IFC 얼굴교정 과정입니다.',
         '',
         'IFC 전문가 과정 오프라인 수업이 3주 앞으로 다가왔습니다.',
         '사전 과제가 있어 준비 시간이 필요합니다. 지금부터 DAY 0 얼굴 해부학 영상을 시청해 주세요.',
-        smsVideoUrl(),
+        course.video,
         '',
         '궁금하신 점은 이 문자로 답장해 주세요.',
         '감사합니다.'
@@ -7163,48 +7282,64 @@
         '',
         '막히는 곳이 있으면 이 문자로 말씀해 주세요.'
       ].join('\n') };
-    }
-    if (consultBranch === 'ifc') {
-      items.week = { id: 'week', label: '1주 전 영상', text: [
+      var ifcWeek = [
         '안녕하세요.',
-        'IFC 얼굴교정 수업이 1주일 앞으로 다가왔습니다.',
+        name + ' 수업이 1주일 앞으로 다가왔습니다.',
+        '',
+        '일정: ' + course.schedule,
+        '장소: ' + course.place,
+        '',
         '스케줄 변동 없이 참여하시는지 확인 부탁드립니다.',
         '',
         '수업 전에 사전 영상과 이전 실습 영상을 시청해 주시고요.',
-        'https://cafe.naver.com/ifc/52',
+        course.weekVideo,
         '',
         '교육에서 뵙겠습니다.',
-        '',
-        '교육장 오는길',
-        SMS_WAY
-      ].join('\n') };
+        ''
+      ];
+      ifcWeek.push.apply(ifcWeek, academySmsWay_(course, branches, blogUrl, '교육장 오는길'));
+      items.week = { id: 'week', label: '1주 전 영상', text: ifcWeek.join('\n') };
     } else {
-      items.week = { id: 'week', label: '1주 전 영상', text: academyWeekNotice_(name, smsVideoUrl()) };
+      items.week = { id: 'week', label: '1주 전 영상', text: academyWeekNotice_(name, course.video, {
+        schedule: course.schedule,
+        place: course.place,
+        wayLines: academySmsBranchWay_(course.branchKey, branches)
+      }) };
     }
     var d3 = [
       '안녕하세요. ' + name + '입니다.',
       '',
-      '수업이 3일 남았습니다.'
+      '수업이 3일 남았습니다.',
+      '일정: ' + course.schedule,
+      '장소: ' + course.place,
+      ''
     ];
-    if (consultBranch === 'cmt') {
-      d3.push('장소: 삼육보건대학교 (서울 동대문구)', '시간: 09:00–18:00', '', '준비물: 실습 복장, 필기도구, 개인 수건');
-      d3.push('', '일정이 어려우시면 오늘 중으로 알려 주세요.', '', '오는 길', SMS_WAY);
-    } else if (consultBranch === 'ifc') {
-      d3.push(
-        '일정: 11월 8·22·29일(일요일) 10:00–17:00',
-        '장소: 약수역 도보 약 3분',
-        '',
-        '준비물: 실습 복장, 필기도구, 개인 수건',
-        '얼굴 실습이 있어 화장은 지우고 오시면 편합니다.',
-        '',
-        '오는 길',
-        SMS_WAY
-      );
+    if (branch === 'real') {
+      d3.push('움직이기 편한 복장으로 오시면 됩니다.');
+      d3.push('', '일정이 어려우시면 오늘 중으로 알려 주세요.', '');
+    } else if (branch === 'ifc') {
+      d3.push('준비물: ' + course.prep);
+      if (course.prepExtra) d3.push(course.prepExtra);
+      d3.push('');
     } else {
-      d3.push('장소: 리얼무브먼트 약수점', '시간: 10:00–17:00', '', '움직이기 편한 복장으로 오시면 됩니다.');
-      d3.push('', '일정이 어려우시면 오늘 중으로 알려 주세요.', '', '오는 길', SMS_WAY);
+      d3.push('준비물: ' + course.prep);
+      d3.push('', '일정이 어려우시면 오늘 중으로 알려 주세요.', '');
     }
+    d3.push.apply(d3, academySmsWay_(course, branches, blogUrl, '오는 길'));
     items.d3 = { id: 'd3', label: '3일 전', text: d3.join('\n') };
+    var d1 = [
+      '안녕하세요. ' + name + '입니다.',
+      '',
+      '내일 수업입니다.',
+      '일정: ' + course.schedule,
+      '장소: ' + course.place,
+      '',
+      '준비물: ' + course.prep
+    ];
+    if (course.prepExtra) d1.push(course.prepExtra);
+    d1.push('');
+    d1.push.apply(d1, academySmsWay_(course, branches, blogUrl, '오는 길'));
+    items.d1 = { id: 'd1', label: '하루 전', text: d1.join('\n') };
     var before2 = [
       '안녕하세요. ' + name + '입니다.',
       '',
@@ -7217,7 +7352,7 @@
       '다음 수업에서 이어서 보겠습니다.',
       '질문이 있으면 오늘 답장해 주세요.'
     ];
-    if (consultBranch === 'ifc') {
+    if (branch === 'ifc') {
       before2 = [
         '안녕하세요. IFC 얼굴교정 학회입니다.',
         '',
@@ -7255,7 +7390,7 @@
       '일정·난이도 질문이나 등록은 이 문자로 답장 주세요.',
       '바로 안내드릴게요 ^^'
     ];
-    if (consultBranch === 'cmt') {
+    if (branch === 'cmt') {
       unpaid = [
         '안녕하세요, CMT 임상도수치료입니다.',
         '2026년 마지막 과정은 9월 시작, 6일입니다.',
@@ -7272,7 +7407,23 @@
         '일정·난이도 질문이나 등록은 이 문자로 답장 주세요.',
         '바로 안내드릴게요 ^^'
       ];
-    } else if (consultBranch === 'real') {
+    } else if (branch === 'real' && course.kind === 'oneday') {
+      unpaid = [
+        '안녕하세요, ' + name + '입니다.',
+        '일정은 ' + course.schedule + '입니다.',
+        '장소: ' + course.place,
+        '',
+        '소수로 진행하고, 동작은 한 분씩 자세를 맞춰 갑니다.',
+        '▶ 누워서 하지 · 상지',
+        '▶ 엎드려서 하지 · 상지',
+        '▶ 패시브 스트레칭',
+        '움직임 수업이 처음이어도 충분히 따라올 수 있도록 누운 자세부터 짚어 갑니다.',
+        '',
+        '수강 자리는 입금이 확인된 순서로 확정됩니다.',
+        '일정·난이도 질문이나 등록은 이 문자로 답장 주세요.',
+        '바로 안내드릴게요 ^^'
+      ];
+    } else if (branch === 'real') {
       unpaid = [
         '안녕하세요, Re:Al 움직임입니다.',
         '2026년 마지막 정규과정은 12월 시작, 3일입니다.',
@@ -7301,10 +7452,43 @@
       '',
       '다음 수업에 반영하겠습니다.'
     ].join('\n') };
-    var order = consultBranch === 'ifc'
-      ? ['unpaid', 'anatomy', 'twoWeek', 'week', 'd3', 'after', 'day2', 'day3', 'feedback']
-      : ['unpaid', 'week', 'd3', 'after', 'day2', 'day3', 'feedback'];
+    if (course.kind === 'oneday') {
+      items.feedback = { id: 'feedback', label: '리뷰 부탁', text: [
+        '안녕하세요. ' + name + ' 수업을 함께해 주셔서 감사합니다.',
+        '',
+        '도움이 된 점과 아쉬운 점도 아래에 짧게 남겨 주세요.',
+        'https://breezefeel.github.io/feedback/',
+        '',
+        '다음 수업에 반영하겠습니다.'
+      ].join('\n') };
+    }
+    var order = branch === 'ifc'
+      ? ['unpaid', 'anatomy', 'twoWeek', 'week', 'd3', 'd1', 'after', 'day2', 'day3', 'feedback']
+      : ['unpaid', 'week', 'd3', 'd1', 'after', 'day2', 'day3', 'feedback'];
     return order.map(function (id) { return items[id]; });
+  }
+  /* academy-sms:end */
+  function smsCourseList() {
+    if (!isAcademyBranch()) return [];
+    return academySmsCourses_(consultBranch);
+  }
+  function smsCurrentCourse() {
+    var list = smsCourseList();
+    if (!list.length) return null;
+    var id = smsCourseId[consultBranch];
+    var i;
+    for (i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+    smsCourseId[consultBranch] = list[0].id;
+    return list[0];
+  }
+  function smsEditKey(id) {
+    var course = smsCurrentCourse();
+    return consultBranch + ':' + (course ? course.id + ':' : '') + id;
+  }
+  function smsTemplates() {
+    if (isMemberBranch()) return memberSmsTemplates();
+    var course = smsCurrentCourse();
+    return academyStudentTemplates_(consultBranch, course ? course.id : '', BRANCH, SMS_WAY);
   }
   function smsCurrentId() {
     var list = smsTemplates();
@@ -7314,7 +7498,7 @@
     return id;
   }
   function smsTextFor(id) {
-    var key = consultBranch + ':' + id;
+    var key = smsEditKey(id);
     if (smsEdits[key] != null) return smsEdits[key];
     var hit = smsTemplates().filter(function (t) { return t.id === id; })[0];
     return hit ? hit.text : '';
@@ -7353,7 +7537,7 @@
     set('smsLead', function (el) {
       el.textContent = member
         ? '신청서 알림톡과 별도입니다. 안내를 고른 뒤 내용을 고치고, 받을 사람을 이름과 연락처로 적은 다음 보내면 솔라피 문자로 나갑니다. 보내기 전에 확인 창이 한 번 뜹니다. 재등록·안부 같은 광고 문자는 맨 앞 (광고)와 끝 수신거부 문구가 있어야 보내집니다.'
-        : '신청서 알림톡과 별도입니다. 안내를 고른 뒤 내용을 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.';
+        : '신청서 알림톡과 별도입니다. 과정을 고른 뒤 안내를 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.';
     });
     set('btnSmsLoad', function (el) { el.hidden = member; });
     set('btnSmsAll', function (el) { el.hidden = member; });
@@ -7384,7 +7568,25 @@
       el.textContent = text.length ? (text.length + '자' + (long ? ' · 90바이트가 넘어 장문(LMS)으로 나갑니다' : '')) : '';
     }
   }
+  function paintSmsCourses() {
+    var row = $('smsCourseRow');
+    var box = $('smsCourses');
+    if (!row || !box) return;
+    var list = smsCourseList();
+    if (list.length < 2) {
+      row.hidden = true;
+      box.innerHTML = '';
+      return;
+    }
+    var cur = smsCurrentCourse();
+    row.hidden = false;
+    box.innerHTML = list.map(function (c) {
+      var on = cur && c.id === cur.id;
+      return '<button type="button" class="chip' + (on ? ' active' : '') + '" data-sms-course="' + c.id + '">' + c.label + '</button>';
+    }).join('');
+  }
   function paintSmsTemplates() {
+    paintSmsCourses();
     var box = $('smsTemplates');
     if (!box) return;
     var cur = smsCurrentId();
@@ -7590,7 +7792,7 @@
     if (window.SmsHistory) SmsHistory.mount('smsHistory', { course: function () { return consultBranch; } });
     $('smsPanel').addEventListener('input', function (e) {
       if (e.target.id === 'smsText') {
-        smsEdits[consultBranch + ':' + smsCurrentId()] = e.target.value;
+        smsEdits[smsEditKey(smsCurrentId())] = e.target.value;
         paintSmsCount();
       }
       if (e.target.id === 'smsOptout') {
@@ -7607,10 +7809,22 @@
       if (row) row.classList.toggle('is-on', box.checked);
     });
     $('smsPanel').addEventListener('click', function (e) {
+      var courseBtn = e.target.closest('[data-sms-course]');
+      if (courseBtn) {
+        var taCourse = $('smsText');
+        if (taCourse) smsEdits[smsEditKey(smsCurrentId())] = taCourse.value;
+        smsCourseId[consultBranch] = courseBtn.getAttribute('data-sms-course');
+        paintSmsTemplates();
+        return;
+      }
+      if (e.target.closest('#btnSmsCopy')) {
+        copyText(($('smsText') && $('smsText').value) || '');
+        return;
+      }
       var tmpl = e.target.closest('[data-sms-template]');
       if (tmpl) {
         var ta = $('smsText');
-        if (ta) smsEdits[consultBranch + ':' + smsCurrentId()] = ta.value;
+        if (ta) smsEdits[smsEditKey(smsCurrentId())] = ta.value;
         smsTemplateId[consultBranch] = tmpl.getAttribute('data-sms-template');
         paintSmsTemplates();
         return;
