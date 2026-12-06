@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Re:Al 회원 관리</title>
-  <script src="sms-history.js?v=1"></script>
+  <script src="sms-history.js?v=3"></script>
   <meta name="theme-color" content="#1e3a6e">
   <style>
     :root {
@@ -8492,16 +8492,18 @@
     function rememberSentMessage_(m, body, label, channel) {
       if (!window.SmsHistory || !String(body || '').trim()) return;
       var phone = String((m && (m.phoneDigits || m.phone)) || '').replace(/\D/g, '');
-      SmsHistory.record({
-        audience: 'member',
-        course: '',
-        label: label || '',
-        channel: channel === 'sms' ? 'sms' : 'alimtalk',
-        body: String(body),
-        recipients: [{ name: (m && m.name) || '', phone: phone }],
-        sentCount: 1,
-        failed: []
-      });
+      try {
+        Promise.resolve(SmsHistory.record({
+          audience: 'member',
+          course: '',
+          label: label || '',
+          channel: channel === 'sms' ? 'sms' : 'alimtalk',
+          body: String(body),
+          recipients: [{ name: (m && m.name) || '', phone: phone }],
+          sentCount: 1,
+          failed: []
+        })).catch(function () {});
+      } catch (eHist) {}
     }
 
     function renderSessionAlimtalkSection() {
