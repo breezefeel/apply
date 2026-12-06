@@ -3603,7 +3603,7 @@
 
   <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
-<script src="sms-history.js?v=2"></script>
+<script src="sms-history.js?v=3"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script>
 (function () {
@@ -7769,16 +7769,18 @@
       if (problem) setSmsStatus(sentTotal + '명 발송 후 멈췄습니다. ' + problem);
       else setSmsStatus(tail ? (sentTotal + '명 발송, ' + tail) : (sentTotal + '명에게 문자를 보냈습니다.'));
       if (window.SmsHistory && sentTotal) {
-        SmsHistory.record({
-          audience: isMemberBranch() ? 'member' : 'student',
-          course: consultBranch,
-          label: smsCurrentLabel(),
-          channel: 'sms',
-          body: base,
-          recipients: doneTargets,
-          sentCount: sentTotal,
-          failed: failedAll
-        });
+        try {
+          Promise.resolve(SmsHistory.record({
+            audience: isMemberBranch() ? 'member' : 'student',
+            course: consultBranch,
+            label: smsCurrentLabel(),
+            channel: 'sms',
+            body: base,
+            recipients: doneTargets,
+            sentCount: sentTotal,
+            failed: failedAll
+          })).catch(function () {});
+        } catch (eHist) {}
       }
     }).catch(function () {
       smsSending = false;
