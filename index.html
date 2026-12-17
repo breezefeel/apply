@@ -2156,7 +2156,9 @@
     .eval-mark-views { display:grid; gap:8px; }
     .eval-mark-views.is-two { grid-template-columns:1fr 1fr; }
     .eval-mark-views.is-four { grid-template-columns:1fr 1fr; }
-    .eval-mark-cell canvas { width:100%; height:auto; display:block; border-radius:8px; cursor:crosshair; }
+    .eval-mark-cell canvas { width:100%; height:auto; display:block; border-radius:8px; cursor:crosshair; background:#fff; }
+    .eval-mark-cell.is-wide { grid-column:1 / -1; }
+    .eval-mark-cell.is-wide canvas { width:min(100%, 440px); margin:0 auto; }
     .eval-mark-cap { text-align:center; font-size:11px; color:#64748b; margin-top:4px; }
     .eval-mark-note { display:flex; flex-direction:column; gap:3px; font-size:11px; margin-top:6px; }
     .eval-mark-note input { width:100%; border:1px solid var(--border); border-radius:8px; padding:6px 8px; font:inherit; }
@@ -3248,7 +3250,7 @@
   <div class="toast" id="toast"></div>
   <div id="attendTimingLine" aria-hidden="true" style="display:none;position:fixed;left:6px;right:6px;bottom:4px;z-index:50;font-size:10px;line-height:1.35;color:#6b7280;background:rgba(255,255,255,.88);border-radius:6px;padding:3px 6px;pointer-events:none;word-break:keep-all;"></div>
 
-  <script src="eval-sheet.js?v=1"></script>
+  <script src="eval-sheet.js?v=2"></script>
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
     /** GitHub Pages 배포 확인용 — 오류 메시지에 표시됨 */

@@ -3613,7 +3613,7 @@
 
 <script src="sms-history.js?v=3"></script>
 <script src="poster-carousel.js?v=3"></script>
-<script src="eval-sheet.js?v=1"></script>
+<script src="eval-sheet.js?v=2"></script>
 <script>
 (function () {
   var DESC = '1:1 personalized functional rehabilitation training (passive stretching, postural correction, and functional exercise).';
@@ -13579,6 +13579,7 @@
   }
   async function downloadEvalBlankForm_(kind) {
     if (typeof evalBuildBlankCanvases_ !== 'function') return;
+    if (typeof evalLoadDiagrams_ === 'function') await evalLoadDiagrams_();
     var canvases = evalBuildBlankCanvases_(kind);
     var images = [];
     for (var i = 0; i < canvases.length; i++) {

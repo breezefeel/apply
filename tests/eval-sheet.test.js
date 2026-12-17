@@ -41,8 +41,11 @@ assert.strictEqual(lumbar.options.indexOf('앞틀어짐'), -1);
 assert.strictEqual(sheet.evalBodyMoveChecks_().length, 8);
 assert.deepStrictEqual(sheet.evalMoveResultOptions_(), ['편함', '뻣뻣함', '불편함', '좌우 차이']);
 assert.strictEqual(sheet.evalSmileOptions_().length, 7);
-assert.strictEqual(sheet.evalMarkViews_('face').length, 4);
-assert.strictEqual(sheet.evalMarkViews_('body').length, 2);
+assert.deepStrictEqual(sheet.evalMarkViews_('face').map(function (v) { return v.id; }), ['faceFront', 'ant', 'post', 'latL', 'latR']);
+assert.deepStrictEqual(sheet.evalMarkViews_('body').map(function (v) { return v.id; }), ['bodyFront', 'bodyBack']);
+['face-grid.png', 'skull-ant.png', 'skull-post.png', 'skull-lat-l.png', 'skull-lat-r.png', 'body-front.png', 'body-back.png'].forEach(function (name) {
+  assert.ok(fs.existsSync(path.join(__dirname, '..', 'eval-diagrams', name)), name);
+});
 
 const enc = new TextEncoder();
 const jpeg = enc.encode('not-a-real-jpeg');

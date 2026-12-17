@@ -175,11 +175,63 @@
     return ['긴장', '단단함', '붓기', '압통', '좌우 차이'];
   }
 
+  var EVAL_DIAGRAM_SRC = {
+    faceFront: 'eval-diagrams/face-grid.png',
+    ant: 'eval-diagrams/skull-ant.png',
+    post: 'eval-diagrams/skull-post.png',
+    latL: 'eval-diagrams/skull-lat-l.png',
+    latR: 'eval-diagrams/skull-lat-r.png',
+    bodyFront: 'eval-diagrams/body-front.png',
+    bodyBack: 'eval-diagrams/body-back.png'
+  };
+  var EVAL_DIAGRAM_ASPECT = {
+    faceFront: 1090 / 1267,
+    ant: 930 / 979,
+    post: 1180 / 985,
+    latL: 1158 / 903,
+    latR: 1142 / 898,
+    bodyFront: 606 / 1257,
+    bodyBack: 610 / 1262
+  };
+  var _evalDiagramImgs = {};
+
+  function evalLoadDiagrams_() {
+    if (typeof Image === 'undefined') return Promise.resolve();
+    return Promise.all(Object.keys(EVAL_DIAGRAM_SRC).map(function (id) {
+      var prev = _evalDiagramImgs[id];
+      if (prev && prev.complete && prev.naturalWidth) return Promise.resolve(prev);
+      if (prev && prev._evalReady) return prev._evalReady;
+      var img = prev || new Image();
+      _evalDiagramImgs[id] = img;
+      img._evalReady = new Promise(function (resolve) {
+        function done() { resolve(img.naturalWidth ? img : null); }
+        if (img.complete && img.naturalWidth) { done(); return; }
+        img.addEventListener('load', done, { once: true });
+        img.addEventListener('error', function () { resolve(null); }, { once: true });
+        if (!img.getAttribute('src')) img.src = EVAL_DIAGRAM_SRC[id];
+      });
+      return img._evalReady;
+    }));
+  }
+
+  function evalDiagramImg_(view) {
+    var img = _evalDiagramImgs[view];
+    if (img && img.complete && img.naturalWidth) return img;
+    return null;
+  }
+
+  function evalDiagramAspect_(view) {
+    var img = evalDiagramImg_(view);
+    if (img) return img.naturalWidth / img.naturalHeight;
+    return EVAL_DIAGRAM_ASPECT[view] || 0.8;
+  }
+
   function evalMarkViews_(mode) {
     if (mode === 'face') {
       return [
-        { id: 'ant', label: '앞' },
-        { id: 'post', label: '뒤' },
+        { id: 'faceFront', label: '정면' },
+        { id: 'ant', label: '두개골 앞' },
+        { id: 'post', label: '두개골 뒤' },
         { id: 'latL', label: '왼쪽 (회원 Lt)' },
         { id: 'latR', label: '오른쪽 (회원 Rt)' }
       ];
@@ -205,85 +257,13 @@
 
   function evalDrawFigure_(ctx, view, x, y, w, h) {
     ctx.save();
-    ctx.translate(x, y);
-    ctx.fillStyle = '#f8fafc';
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 1;
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.012);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-    var cx = w * 0.5;
-    var top = h * 0.08;
-    if (view === 'ant' || view === 'post') {
-      ctx.beginPath();
-      ctx.ellipse(cx, h * 0.46, w * 0.30, h * 0.36, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(w * 0.18, h * 0.48, w * 0.06, h * 0.09, 0, 0, Math.PI * 2);
-      ctx.ellipse(w * 0.82, h * 0.48, w * 0.06, h * 0.09, 0, 0, Math.PI * 2);
-      ctx.stroke();
-      if (view === 'ant') {
-        ctx.beginPath();
-        ctx.ellipse(w * 0.40, h * 0.42, w * 0.055, h * 0.035, 0, 0, Math.PI * 2);
-        ctx.ellipse(w * 0.60, h * 0.42, w * 0.055, h * 0.035, 0, 0, Math.PI * 2);
-        ctx.moveTo(cx, h * 0.44);
-        ctx.lineTo(cx - w * 0.03, h * 0.56);
-        ctx.lineTo(cx + w * 0.03, h * 0.56);
-        ctx.moveTo(w * 0.40, h * 0.66);
-        ctx.quadraticCurveTo(cx, h * 0.72, w * 0.60, h * 0.66);
-        ctx.stroke();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(cx, h * 0.18);
-        ctx.lineTo(cx, h * 0.78);
-        ctx.moveTo(w * 0.32, h * 0.28);
-        ctx.quadraticCurveTo(cx, h * 0.22, w * 0.68, h * 0.28);
-        ctx.stroke();
-      }
-    } else if (view === 'latL' || view === 'latR') {
-      ctx.save();
-      ctx.translate(cx, h * 0.48);
-      if (view === 'latR') ctx.scale(-1, 1);
-      ctx.beginPath();
-      ctx.moveTo(-w * 0.02, -h * 0.34);
-      ctx.quadraticCurveTo(-w * 0.28, -h * 0.30, -w * 0.22, h * 0.02);
-      ctx.quadraticCurveTo(-w * 0.20, h * 0.16, -w * 0.02, h * 0.22);
-      ctx.quadraticCurveTo(w * 0.16, h * 0.30, w * 0.22, h * 0.12);
-      ctx.quadraticCurveTo(w * 0.28, -h * 0.02, w * 0.16, -h * 0.16);
-      ctx.quadraticCurveTo(w * 0.08, -h * 0.36, -w * 0.02, -h * 0.34);
-      ctx.moveTo(w * 0.02, -h * 0.02);
-      ctx.lineTo(w * 0.12, h * 0.02);
-      ctx.moveTo(-w * 0.02, h * 0.10);
-      ctx.lineTo(w * 0.08, h * 0.12);
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      var headR = Math.min(w, h) * 0.08;
-      var hy = h * 0.12;
-      ctx.beginPath();
-      ctx.arc(cx, hy, headR, 0, Math.PI * 2);
-      ctx.moveTo(cx, hy + headR);
-      ctx.lineTo(cx, h * 0.48);
-      ctx.moveTo(cx, h * 0.22);
-      ctx.lineTo(w * 0.22, h * 0.34);
-      ctx.moveTo(cx, h * 0.22);
-      ctx.lineTo(w * 0.78, h * 0.34);
-      ctx.moveTo(cx, h * 0.48);
-      ctx.lineTo(w * 0.32, h * 0.86);
-      ctx.moveTo(cx, h * 0.48);
-      ctx.lineTo(w * 0.68, h * 0.86);
-      ctx.stroke();
-      ctx.strokeRect(w * 0.36, h * 0.20, w * 0.28, h * 0.28);
-      if (view === 'bodyBack') {
-        ctx.beginPath();
-        ctx.moveTo(cx, h * 0.22);
-        ctx.lineTo(cx, h * 0.46);
-        ctx.stroke();
-      }
-      void top;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, y, w, h);
+    var img = evalDiagramImg_(view);
+    if (img) ctx.drawImage(img, x, y, w, h);
+    else {
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     }
     ctx.restore();
   }
@@ -337,10 +317,11 @@
     var canvases = [];
     views.forEach(function (view) {
       var cell = document.createElement('div');
-      cell.className = 'eval-mark-cell';
+      cell.className = 'eval-mark-cell' + (view.id === 'faceFront' ? ' is-wide' : '');
       var canvas = document.createElement('canvas');
-      canvas.width = views.length > 2 ? 280 : 320;
-      canvas.height = views.length > 2 ? 300 : 420;
+      var aspect = evalDiagramAspect_(view.id);
+      canvas.width = aspect >= 1 ? 900 : Math.round(900 * aspect);
+      canvas.height = aspect >= 1 ? Math.round(900 / aspect) : 900;
       canvas.dataset.view = view.id;
       var cap = document.createElement('div');
       cap.className = 'eval-mark-cap';
@@ -377,10 +358,14 @@
     function redraw() {
       var marks = opts.getMarks ? (opts.getMarks() || []) : [];
       canvases.forEach(function (canvas) {
+        var view = canvas.dataset.view;
+        var aspect = evalDiagramAspect_(view);
+        canvas.width = aspect >= 1 ? 900 : Math.max(1, Math.round(900 * aspect));
+        canvas.height = aspect >= 1 ? Math.max(1, Math.round(900 / aspect)) : 900;
         var g = canvas.getContext('2d');
         g.clearRect(0, 0, canvas.width, canvas.height);
-        evalDrawFigure_(g, canvas.dataset.view, 0, 0, canvas.width, canvas.height);
-        evalDrawMarksOn_(g, marks, canvas.dataset.view, 0, 0, canvas.width, canvas.height);
+        evalDrawFigure_(g, view, 0, 0, canvas.width, canvas.height);
+        evalDrawMarksOn_(g, marks, view, 0, 0, canvas.width, canvas.height);
       });
       notes.innerHTML = '';
       var count = 0;
@@ -416,6 +401,7 @@
     }
     if (opts.register) opts.register(redraw);
     redraw();
+    evalLoadDiagrams_().then(redraw);
   }
 
   function planBuildPdf(images, pageW, pageH) {
@@ -596,28 +582,45 @@
       });
       y += 10;
     }
-    function figures(title, views, marks, boxW, boxH) {
+    function figures(title, views, marks, maxW, maxH) {
       if (!views || !views.length) return;
-      need(36 + boxH);
-      ctx.fillStyle = '#1e3a8a';
-      ctx.font = '800 20px sans-serif';
-      ctx.fillText(title, EVAL_PDF_MARGIN, y);
-      y += 28;
-      var x = EVAL_PDF_MARGIN;
-      views.forEach(function (view) {
-        if (x + boxW > EVAL_PDF_W - EVAL_PDF_MARGIN) {
-          x = EVAL_PDF_MARGIN;
-          y += boxH + 28;
-          need(boxH + 8);
+      maxW = maxW || 220;
+      maxH = maxH || 220;
+      var gap = 12;
+      var sized = views.map(function (view) {
+        var aspect = evalDiagramAspect_(view.id);
+        var w = maxW;
+        var h = w / aspect;
+        if (h > maxH) {
+          h = maxH;
+          w = h * aspect;
         }
-        evalDrawFigure_(ctx, view.id, x, y, boxW, boxH);
-        evalDrawMarksOn_(ctx, marks, view.id, x, y, boxW, boxH);
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 14px sans-serif';
-        ctx.fillText(view.label, x, y + boxH + 4);
-        x += boxW + 16;
+        return { view: view, w: w, h: h };
       });
-      y += boxH + 36;
+      need(32);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.font = '800 18px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(title, EVAL_PDF_MARGIN, y);
+      y += 24;
+      var x = EVAL_PDF_MARGIN;
+      var rowH = 0;
+      sized.forEach(function (item) {
+        if (x > EVAL_PDF_MARGIN && x + item.w > EVAL_PDF_W - EVAL_PDF_MARGIN) {
+          y += rowH + 20;
+          x = EVAL_PDF_MARGIN;
+          rowH = 0;
+        }
+        need(item.h + 22);
+        evalDrawFigure_(ctx, item.view.id, x, y, item.w, item.h);
+        evalDrawMarksOn_(ctx, marks, item.view.id, x, y, item.w, item.h);
+        ctx.fillStyle = '#475569';
+        ctx.font = '600 13px sans-serif';
+        ctx.fillText(item.view.label, x, y + item.h + 3);
+        if (item.h > rowH) rowH = item.h;
+        x += item.w + gap;
+      });
+      y += rowH + 28;
       var noteLines = [];
       var n = 0;
       (marks || []).forEach(function (m) {
@@ -695,7 +698,9 @@
         '호흡  ' + evalBlankChecks_([{ group: '', options: evalFaceBreathOptions_() }])
       ].join('\n'));
       pager.textBlock('Part (부위)  ④ 촉진', evalBlankChecks_(evalFacePalpationRegionGroups_()) + '\n소견  ' + evalBlankChecks_([{ group: '', options: evalFacePalpationFindings_() }]));
-      pager.figures('두개골 4방향', evalMarkViews_('face'), [], 250, 280);
+      var faceViews = evalMarkViews_('face');
+      pager.figures('정면', faceViews.filter(function (v) { return v.id === 'faceFront'; }), [], 210, 190);
+      pager.figures('두개골', faceViews.filter(function (v) { return v.id !== 'faceFront'; }), [], 230, 145);
       pager.textBlock('메모', '________________________________\n________________________________');
     } else {
       pager.textBlock('General (전반)  ① 문진', [
@@ -714,7 +719,7 @@
         return a + '  □ 편함  □ 뻣뻣함  □ 불편함  □ 좌우 차이';
       }).join('\n') + '\n문제 포인트 ______\n문제 동작 ______');
       pager.textBlock('Part (부위)  ④ 촉진', '부위 ______\n소견  □ 근막 점착  □ 근 긴장  □ 관절 제한  □ 부종  □ 열감');
-      pager.figures('전신 앞·뒤', evalMarkViews_('body'), [], 360, 460);
+      pager.figures('전신 앞·뒤', evalMarkViews_('body'), [], 240, 300);
       pager.textBlock('메모', '________________________________\n________________________________');
     }
     return pager.finish();
@@ -734,8 +739,8 @@
       if (model.visitFlow) pager.textBlock('회차 불편 부위', model.visitFlow);
       var views = evalMarkViews_(model.mode);
       if ((model.beforeMarks && model.beforeMarks.length) || (model.afterMarks && model.afterMarks.length)) {
-        pager.figures('초회 그림', views, model.beforeMarks || [], model.mode === 'face' ? 250 : 360, model.mode === 'face' ? 280 : 420);
-        pager.figures('최근 그림', views, model.afterMarks || [], model.mode === 'face' ? 250 : 360, model.mode === 'face' ? 280 : 420);
+        pager.figures('초회 그림', views, model.beforeMarks || [], model.mode === 'face' ? 200 : 220, model.mode === 'face' ? 150 : 260);
+        pager.figures('최근 그림', views, model.afterMarks || [], model.mode === 'face' ? 200 : 220, model.mode === 'face' ? 150 : 260);
       }
     } else {
       (model.sections || []).forEach(function (sec) {
@@ -743,7 +748,7 @@
       });
       var views2 = evalMarkViews_(model.mode);
       if (model.marks && model.marks.length) {
-        pager.figures(model.mode === 'face' ? '두개골 4방향' : '전신 앞·뒤', views2, model.marks, model.mode === 'face' ? 250 : 360, model.mode === 'face' ? 280 : 460);
+        pager.figures(model.mode === 'face' ? '얼굴 · 두개골' : '전신 앞·뒤', views2, model.marks, model.mode === 'face' ? 210 : 240, model.mode === 'face' ? 160 : 280);
       }
       if (model.audience === 'instructor') {
         if (model.memo) pager.textBlock('추가 메모', model.memo);
@@ -776,6 +781,7 @@
   }
 
   async function evalDownloadRecordPdf_(model) {
+    await evalLoadDiagrams_();
     var canvases = evalBuildRecordCanvases_(model);
     var blob = await evalCanvasesToPdfBlob_(canvases);
     planDownloadBlob(blob, evalPdfFileName_(model));
@@ -783,6 +789,7 @@
   }
 
   async function evalDownloadBlankForm_(kind) {
+    await evalLoadDiagrams_();
     var canvases = evalBuildBlankCanvases_(kind);
     var blob = await evalCanvasesToPdfBlob_(canvases);
     var name = kind === 'face' ? '평가지_얼굴_빈양식.pdf' : '평가지_움직임_빈양식.pdf';
@@ -807,6 +814,7 @@
     evalFaceBreathOptions_: evalFaceBreathOptions_,
     evalFacePalpationRegionGroups_: evalFacePalpationRegionGroups_,
     evalFacePalpationFindings_: evalFacePalpationFindings_,
+    evalLoadDiagrams_: evalLoadDiagrams_,
     evalMarkViews_: evalMarkViews_,
     evalMarkKinds_: evalMarkKinds_,
     evalDrawFigure_: evalDrawFigure_,
