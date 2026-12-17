@@ -582,8 +582,9 @@
     ctx.restore();
   }
 
-  function evalPdfFooter_(ctx, page, total) {
-    var y = EVAL_PDF_H - 100;
+  function evalPdfFooter_(ctx, page, total, opts) {
+    opts = opts || {};
+    var y = EVAL_PDF_H - (opts.safety === false ? 78 : 100);
     ctx.save();
     ctx.strokeStyle = '#E5E7EB';
     ctx.lineWidth = 1.25;
@@ -596,14 +597,86 @@
     ctx.fillStyle = '#4B5563';
     ctx.font = evalPdfFont_(500, 18);
     ctx.fillText('이 기록은 평가 참고용이며 의학적 판단을 대신하지 않습니다.', EVAL_PDF_MARGIN, y + 12);
-    ctx.fillStyle = '#1F2937';
-    ctx.font = evalPdfFont_(700, 18);
-    ctx.fillText('하다가 불편하면 바로 멈추세요.', EVAL_PDF_MARGIN, y + 38);
+    if (opts.safety !== false) {
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(700, 18);
+      ctx.fillText('하다가 불편하면 바로 멈추세요.', EVAL_PDF_MARGIN, y + 38);
+    }
     ctx.fillStyle = '#4B5563';
     ctx.font = evalPdfFont_(600, 18);
     ctx.textAlign = 'right';
-    ctx.fillText(String(page) + '/' + String(total), EVAL_PDF_W - EVAL_PDF_MARGIN, y + 38);
+    ctx.fillText(String(page) + '/' + String(total), EVAL_PDF_W - EVAL_PDF_MARGIN, opts.safety === false ? y + 14 : y + 38);
     ctx.restore();
+  }
+
+  function evalPdfDropStop_(text) {
+    return String(text || '').split(/\n+/).map(function (para) {
+      return para.split(/(?<=다\.)\s+/).filter(function (sentence) {
+        return sentence && !/바로 멈추/.test(sentence);
+      }).join(' ');
+    }).filter(Boolean).join('\n').trim();
+  }
+
+  function evalPdfMoveSmile_(hist, mov) {
+    var smile = [];
+    var rest = [];
+    String(hist || '').split('\n').forEach(function (ln) {
+      if (/스마일\s*스크린/.test(ln)) smile.push(ln);
+      else rest.push(ln);
+    });
+    var movement = String(mov || '').trim();
+    if (smile.length && !/스마일\s*스크린/.test(movement)) {
+      movement = (movement ? movement + '\n' : '') + smile.join('\n');
+    }
+    return { hist: rest.join('\n').replace(/\n{2,}/g, '\n').trim(), mov: movement.trim() };
+  }
+
+  function evalPdfFindingBits_(text, limit) {
+    var bits = [];
+    String(text || '').split('\n').forEach(function (ln) {
+      ln = ln.replace(/^[\s·■▸]+/, '').trim();
+      if (!ln || /스마일\s*스크린/.test(ln)) return;
+      var head = ln.indexOf(':') >= 0 ? ln.split(':')[0] : '';
+      var val = ln.indexOf(':') >= 0 ? ln.split(':').slice(1).join(':').trim() : ln;
+      var parts = val.split(/[/|]/).map(function (part) { return part.replace(/^[\s·]+|[\s·]+$/g, ''); }).filter(Boolean);
+      if (!parts.length || bits.length >= limit) return;
+      var bit = parts.slice(0, 2).join('·');
+      var region = head.replace(/주변|부위|\([^)]*\)/g, '').replace(/^[\s·]+|[\s·]+$/g, '');
+      if (region && /^(긴장|압통|좌우 차이|단단함)$/.test(bit)) bit = region + ' ' + bit;
+      if (bits.indexOf(bit) < 0) bits.push(bit);
+    });
+    return bits;
+  }
+
+  function evalPdfGlance_(hist, insp, mov, palp) {
+    var purpose = '';
+    String(hist || '').split('\n').some(function (ln) {
+      var t = ln.replace(/^[\s·]+/, '').trim();
+      if (/방문 목적|목적/.test(t)) { purpose = t; return true; }
+      return false;
+    });
+    if (!purpose) {
+      purpose = String(hist || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean)[0] || '방문 목적을 함께 확인했습니다.';
+      purpose = purpose.replace(/^[\s·]+/, '');
+    }
+    var checks = [];
+    function take(text, n) {
+      evalPdfFindingBits_(text, n).forEach(function (bit) {
+        if (checks.length < 3 && checks.indexOf(bit) < 0) checks.push(bit);
+      });
+    }
+    take(insp, 2);
+    take(palp, 1);
+    if (!checks.length) take(mov, 2);
+    var line = purpose;
+    if (checks.length) line += '  ·  주요 체크: ' + checks.join(', ');
+    return line;
+  }
+
+  function evalPdfViewShort_(id, label) {
+    if (id === 'latL') return '왼쪽(Lt)';
+    if (id === 'latR') return '오른쪽(Rt)';
+    return label || '';
   }
 
   function evalPdfChips_(ctx, x, y, maxX, labels, theme) {
@@ -682,64 +755,61 @@
     ctx.textBaseline = 'top';
   }
 
+  function evalPdfDrawLabeledFig_(ctx, view, marks, x, y, maxW, maxH) {
+    var aspect = evalDiagramAspect_(view.id);
+    var labelH = 22;
+    var fw = maxW;
+    var fh = fw / aspect;
+    if (fh > maxH - labelH) {
+      fh = Math.max(40, maxH - labelH);
+      fw = fh * aspect;
+    }
+    var fx = x + Math.max(0, (maxW - fw) / 2);
+    evalDrawFigure_(ctx, view.id, fx, y, fw, fh);
+    evalDrawMarksOn_(ctx, marks, view.id, fx, y, fw, fh);
+    ctx.fillStyle = '#4B5563';
+    ctx.font = evalPdfFont_(600, 17);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(view.label, fx, y + fh + 3);
+  }
+
   function evalPdfPlaceFigs_(ctx, x, y, w, h, views, marks) {
     if (!views || !views.length || w < 30 || h < 30) return;
+    var pad = 16;
+    x += pad;
+    y += pad;
+    w -= pad * 2;
+    h -= pad * 2;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(x, y, w, h);
+    ctx.rect(x - 4, y - 4, w + 8, h + 8);
     ctx.clip();
-    if (views.length <= 2) {
-      var gap = 18;
-      var slot = (w - gap) / views.length;
-      views.forEach(function (view, i) {
-        var aspect = evalDiagramAspect_(view.id);
-        var fw = slot - 8;
-        var fh = fw / aspect;
-        if (fh > h - 24) { fh = h - 24; fw = fh * aspect; }
-        var fx = x + i * (slot + (views.length === 1 ? 0 : gap / (views.length))) + (slot - fw) / 2;
-        if (views.length === 1) fx = x + (w - fw) / 2;
-        evalDrawFigure_(ctx, view.id, fx, y, fw, fh);
-        evalDrawMarksOn_(ctx, marks, view.id, fx, y, fw, fh);
-        ctx.fillStyle = '#4B5563';
-        ctx.font = evalPdfFont_(600, 17);
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText(view.label, fx, y + fh + 4);
+    if (views.length >= 5 && views[0].id === 'faceFront') {
+      var rowGap = 14;
+      var row1 = Math.round(h * 0.50);
+      var row2 = h - row1 - rowGap;
+      var gridW = Math.min(w * 0.34, (row1 - 8));
+      evalPdfDrawLabeledFig_(ctx, views[0], marks, x, y, gridW, row1);
+      var rightX = x + gridW + 18;
+      var rightW = w - gridW - 18;
+      var top = views.slice(1, 3);
+      var slot = (rightW - 12) / Math.max(1, top.length);
+      top.forEach(function (view, i) {
+        evalPdfDrawLabeledFig_(ctx, view, marks, rightX + i * (slot + 12), y, slot, row1);
+      });
+      var bot = views.slice(3);
+      var botSlot = (w - 16) / Math.max(1, bot.length);
+      bot.forEach(function (view, i) {
+        evalPdfDrawLabeledFig_(ctx, view, marks, x + i * (botSlot + 16), y + row1 + rowGap, botSlot, row2);
       });
       ctx.restore();
       return;
     }
-    var grid = views[0];
-    var rest = views.slice(1);
-    var gap2 = 12;
-    var gridW = Math.min(w * 0.36, (h - 22) * evalDiagramAspect_(grid.id));
-    var gridH = gridW / evalDiagramAspect_(grid.id);
-    if (gridH > h - 22) { gridH = h - 22; gridW = gridH * evalDiagramAspect_(grid.id); }
-    evalDrawFigure_(ctx, grid.id, x, y, gridW, gridH);
-    evalDrawMarksOn_(ctx, marks, grid.id, x, y, gridW, gridH);
-    ctx.fillStyle = '#4B5563';
-    ctx.font = evalPdfFont_(600, 17);
-    ctx.textAlign = 'left';
-    ctx.fillText(grid.label, x, y + gridH + 3);
-    var sx = x + gridW + gap2;
-    var sw = w - gridW - gap2;
-    var rows = Math.ceil(rest.length / 2);
-    var cellW = (sw - gap2) / 2;
-    var cellH = (h - gap2) / rows;
-    rest.forEach(function (view, i) {
-      var col = i % 2;
-      var row = Math.floor(i / 2);
-      var aspect = evalDiagramAspect_(view.id);
-      var fw = cellW;
-      var fh = fw / aspect;
-      if (fh > cellH - 20) { fh = cellH - 20; fw = fh * aspect; }
-      var fx = sx + col * (cellW + gap2) + (cellW - fw) / 2;
-      var fy = y + row * cellH;
-      evalDrawFigure_(ctx, view.id, fx, fy, fw, fh);
-      evalDrawMarksOn_(ctx, marks, view.id, fx, fy, fw, fh);
-      ctx.fillStyle = '#4B5563';
-      ctx.font = evalPdfFont_(600, 17);
-      ctx.fillText(view.label, fx, fy + fh + 2);
+    var gap = 18;
+    var slotW = (w - gap * (views.length - 1)) / views.length;
+    views.forEach(function (view, i) {
+      evalPdfDrawLabeledFig_(ctx, view, marks, x + i * (slotW + gap), y, slotW, h);
     });
     ctx.restore();
   }
@@ -775,31 +845,30 @@
     ], theme);
     y += headerH + gap;
 
-    var summaryH = 84;
+    var summaryH = 108;
+    var smilePair = evalPdfMoveSmile_(evalSectionText_(model, /문진/), evalSectionText_(model, /움직임/));
+    var glance = evalPdfGlance_(smilePair.hist, evalSectionText_(model, /시진/), smilePair.mov, evalSectionText_(model, /촉진/));
     evalPdfCard_(ctx, M, y, W, summaryH, { fill: theme.bg, r: 16, stroke: theme.main });
     ctx.fillStyle = theme.deep;
     ctx.font = evalPdfFont_(700, 18);
     ctx.textBaseline = 'top';
-    ctx.fillText('한눈에 보기', M + 20, y + 14);
-    var hist = evalSectionText_(model, /문진/);
-    var focus = evalPdfWrap_(ctx, hist, W - 40).filter(Boolean)[0] || '방문 목적을 함께 확인했습니다.';
-    var markN = (model.marks || []).length;
-    ctx.fillStyle = '#1F2937';
-    ctx.font = evalPdfFont_(500, 18);
-    var glance = evalScrubForbidden_(focus);
-    if (glance.length > 42) glance = glance.slice(0, 41) + '…';
-    ctx.fillText(glance, M + 20, y + 40);
-    ctx.fillStyle = theme.deep;
+    ctx.textAlign = 'left';
+    ctx.fillText('한눈에 보기', M + 20, y + 12);
     ctx.font = evalPdfFont_(600, 17);
     ctx.textAlign = 'right';
-    ctx.fillText('표시 ' + markN + '곳', M + W - 20, y + 40);
+    ctx.fillText('표시 ' + (model.marks || []).length + '곳', M + W - 20, y + 14);
     ctx.textAlign = 'left';
+    ctx.fillStyle = '#1F2937';
+    ctx.font = evalPdfFont_(500, 18);
+    evalPdfFitLines_(ctx, glance, W - 40, 2).forEach(function (ln, i) {
+      ctx.fillText(ln, M + 20, y + 42 + i * 24);
+    });
     y += summaryH + gap;
 
     var guide = '';
     var guideTitle = '';
     if (model.audience !== 'instructor' && model.aiReport) {
-      guide = model.aiReport;
+      guide = evalPdfDropStop_(model.aiReport);
       guideTitle = '05  회원 안내';
     } else if (model.memo) {
       guide = model.memo;
@@ -818,9 +887,9 @@
     }
 
     var cards = [
-      { n: '01', title: '문진', sub: 'General', text: evalSectionText_(model, /문진/) },
+      { n: '01', title: '문진', sub: 'General', text: smilePair.hist },
       { n: '02', title: '시진', sub: 'General', text: evalSectionText_(model, /시진/) },
-      { n: '03', title: '움직임', sub: 'General', text: evalSectionText_(model, /움직임/) },
+      { n: '03', title: '움직임', sub: 'General', text: smilePair.mov },
       { n: '04', title: '촉진', sub: 'Part', text: evalSectionText_(model, /촉진/) }
     ];
     var colW = (W - gap) / 2;
@@ -862,32 +931,48 @@
     ctx.textBaseline = 'top';
     ctx.fillText('그림 표시', M + 18, diagramTop + 14);
     evalPdfLegendMarks_(ctx, M + 130, diagramTop + 12);
-    var noteW = (model.marks || []).some(function (m) { return m && m.note; }) ? 250 : 0;
-    var figX = M + 14;
-    var figY = diagramTop + 48;
-    var figW = W - 28 - (noteW ? noteW + 8 : 0);
-    var figH = Math.max(120, diagramH - 62);
+    var noteW = (model.marks || []).some(function (m) { return m && m.note; }) ? 268 : 0;
+    var figX = M + 8;
+    var figY = diagramTop + 46;
+    var figW = W - 24 - (noteW ? noteW + 6 : 0);
+    var figH = Math.max(120, diagramH - 58);
     evalPdfPlaceFigs_(ctx, figX, figY, figW, figH, evalMarkViews_(model.mode === 'face' ? 'face' : 'body'), model.marks || []);
     if (noteW) {
-      var ny = figY;
+      var noteX = M + W - noteW + 4;
+      var noteMax = noteW - 36;
+      var ny = figY + 4;
       var num = 0;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
       (model.marks || []).forEach(function (m) {
         if (!m) return;
         num += 1;
-        if (!m.note) return;
-        if (ny > figY + figH - 24) return;
+        if (!m.note || ny > figY + figH - 36) return;
         var kind = evalMarkKind_(m.kind);
         var views = evalMarkViews_('face').concat(evalMarkViews_('body'));
         var view = views.filter(function (v) { return v.id === m.view; })[0];
+        var head = num + '  ' + evalPdfViewShort_(m.view, view && view.label) + ' · ' + kind.label;
+        var body = evalScrubForbidden_(m.note);
+        ctx.font = evalPdfFont_(500, 17);
         ctx.fillStyle = kind.color;
-        evalDrawMarkerShape_(ctx, kind.shape, M + W - noteW + 10, ny + 9, 7);
+        evalDrawMarkerShape_(ctx, kind.shape, noteX + 8, ny + 8, 7);
         ctx.fill();
         ctx.fillStyle = '#1F2937';
-        ctx.font = evalPdfFont_(500, 16);
-        ctx.textAlign = 'left';
-        var note = num + '  ' + ((view && view.label) || '') + ' · ' + kind.label + '  ' + evalScrubForbidden_(m.note);
-        ctx.fillText(note, M + W - noteW + 24, ny);
-        ny += 24;
+        var headW = ctx.measureText(head).width;
+        if (headW + 8 + ctx.measureText(body).width <= noteMax) {
+          ctx.fillText(head + '  ' + body, noteX + 20, ny);
+          ny += 22;
+        } else {
+          evalPdfFitLines_(ctx, head, noteMax, 2).forEach(function (ln) {
+            ctx.fillText(ln, noteX + 20, ny);
+            ny += 18;
+          });
+          evalPdfFitLines_(ctx, body, noteMax - 12, 2).forEach(function (ln) {
+            ctx.fillText(ln, noteX + 32, ny);
+            ny += 18;
+          });
+          ny += 6;
+        }
       });
     }
 
@@ -1140,7 +1225,7 @@
       ctx.stroke();
       lineY += 22;
     }
-    evalPdfFooter_(ctx, 1, 1);
+    evalPdfFooter_(ctx, 1, 1, { safety: false });
     return [page.canvas];
   }
 
@@ -1256,6 +1341,9 @@
     evalFacePalpationRegionGroups_: evalFacePalpationRegionGroups_,
     evalFacePalpationFindings_: evalFacePalpationFindings_,
     evalLoadDiagrams_: evalLoadDiagrams_,
+    evalPdfMoveSmile_: evalPdfMoveSmile_,
+    evalPdfDropStop_: evalPdfDropStop_,
+    evalPdfGlance_: evalPdfGlance_,
     evalMarkViews_: evalMarkViews_,
     evalMarkKinds_: evalMarkKinds_,
     evalDrawFigure_: evalDrawFigure_,

@@ -55,6 +55,16 @@ assert.strictEqual(/통증|치료|진료|완치|경락|페이스리프트|더웰
 assert.ok(pdfSrc.indexOf('불편감 문진 (OPQRST)') >= 0);
 assert.ok(pdfSrc.indexOf('하다가 불편하면 바로 멈추세요.') >= 0);
 assert.ok(pdfSrc.indexOf('#129F74') >= 0 && pdfSrc.indexOf('#E1671F') >= 0);
+var smile = sheet.evalPdfMoveSmile_('방문 목적: 얼굴 관리\n스마일 스크린: 입꼬리', '입 벌리기: 작음');
+assert.strictEqual(smile.hist.indexOf('스마일'), -1);
+assert.ok(smile.mov.indexOf('스마일 스크린: 입꼬리') >= 0);
+assert.strictEqual(/바로 멈추/.test(sheet.evalPdfDropStop_('무리 없이 이어 갑니다. 바로 멈추세요.')), false);
+assert.ok(sheet.evalPdfGlance_(
+  '방문 목적: 얼굴 관리',
+  '정면 좌우 차이: 눈 높이 / 입꼬리 높이',
+  '',
+  '턱 관절 주변: 압통'
+).indexOf('주요 체크') >= 0);
 ['face-grid.png', 'skull-ant.png', 'skull-post.png', 'skull-lat-l.png', 'skull-lat-r.png', 'body-front.png', 'body-back.png'].forEach(function (name) {
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'eval-diagrams', name)), name);
 });
