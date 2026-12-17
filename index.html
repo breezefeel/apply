@@ -2128,6 +2128,49 @@
     .eval-panel--movement .eval-panel-mark { background:#d1fae5; color:#047857; }
     .eval-panel--palpation { border-left:4px solid #d97706; background:linear-gradient(135deg,#fffbeb 0%,#fff 100%); }
     .eval-panel--palpation .eval-panel-mark { background:#fef3c7; color:#b45309; }
+    .eval-mode-switch { display:flex; gap:6px; margin:0 0 10px; }
+    .eval-mode-switch button {
+      flex:1; border:1px solid var(--border); background:#fff; border-radius:999px;
+      padding:7px 10px; font-weight:800; font-size:12px; cursor:pointer;
+    }
+    .eval-mode-switch button.on { background:#1e3a8a; color:#fff; border-color:#1e3a8a; }
+    .eval-tier { margin:4px 0 8px; }
+    .eval-tier-hd { font-size:13px; font-weight:800; letter-spacing:-0.01em; }
+    .eval-tier p { margin:2px 0 0; font-size:11px; color:var(--dim); }
+    .eval-tier--general .eval-tier-hd { color:#1d4ed8; }
+    .eval-tier--part .eval-tier-hd { color:#b45309; }
+    .eval-reeval-hint { font-size:12px; color:#5b21b6; background:#f5f3ff; border-radius:8px; padding:8px 10px; margin:0 0 10px; }
+    .eval-reeval-banner {
+      display:flex; gap:8px; align-items:center; justify-content:space-between;
+      margin:8px 0 0; padding:8px 10px; border-radius:10px; background:#fff7ed; color:#9a3412;
+      font-size:12px; font-weight:700;
+    }
+    .eval-reeval-banner[hidden] { display:none; }
+    .eval-reeval-banner button { border:0; background:#9a3412; color:#fff; border-radius:8px; padding:6px 10px; font-weight:800; cursor:pointer; }
+    .eval-more-goals { margin-top:6px; }
+    .eval-more-goals summary { cursor:pointer; font-size:12px; font-weight:700; color:#475569; }
+    .eval-mark-board { margin-top:8px; }
+    .eval-mark-kinds { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+    .eval-mark-kind { border:1px solid var(--border); background:#fff; border-radius:999px; padding:4px 10px; font-size:11px; font-weight:700; cursor:pointer; }
+    .eval-mark-kind.on { color:#fff; background:#334155; }
+    .eval-mark-views { display:grid; gap:8px; }
+    .eval-mark-views.is-two { grid-template-columns:1fr 1fr; }
+    .eval-mark-views.is-four { grid-template-columns:1fr 1fr; }
+    .eval-mark-cell canvas { width:100%; height:auto; display:block; border-radius:8px; cursor:crosshair; background:#fff; }
+    .eval-mark-cell.is-wide { grid-column:1 / -1; }
+    .eval-mark-cell.is-wide canvas { width:min(100%, 440px); margin:0 auto; }
+    .eval-mark-cap { text-align:center; font-size:11px; color:#64748b; margin-top:4px; }
+    .eval-mark-note { display:flex; flex-direction:column; gap:3px; font-size:11px; margin-top:6px; }
+    .eval-mark-note input { width:100%; border:1px solid var(--border); border-radius:8px; padding:6px 8px; font:inherit; }
+    .eval-hist-chip.was { box-shadow:inset 0 0 0 1.5px #c4b5fd; }
+    .eval-compare { margin:0 0 12px; }
+    .eval-compare-table { width:100%; border-collapse:collapse; font-size:12px; }
+    .eval-compare-table th, .eval-compare-table td { border:1px solid #e2e8f0; padding:6px; vertical-align:top; text-align:left; }
+    .eval-compare-table th { background:#f8fafc; font-size:11px; }
+    .eval-send-btns { display:flex; flex-wrap:wrap; gap:8px; }
+    .eval-send-btns .btn { flex:1 1 40%; }
+    #evalPdfModal .modal { max-width:360px; }
+    .eval-pdf-actions { display:flex; flex-direction:column; gap:8px; }
     .eval-hist-section {
       border:1px solid var(--border); border-radius:10px; padding:10px 12px; background:#fff;
     }
@@ -2730,6 +2773,10 @@
         <div class="member-chips" id="memberChips"><span class="empty-hint">불러오는 중…</span></div>
       </div>
       <div class="member-overview-wrap" id="memberOverviewWrap">
+        <div id="evalReevalBanner" class="eval-reeval-banner" hidden>
+          <span data-reeval-text>8회차입니다. 재평가를 작성해 주세요.</span>
+          <button type="button" onclick="openEvalForReeval_()">재평가 작성</button>
+        </div>
         <div class="member-overview-top">
           <div class="member-brief" id="memberBrief">
             <div class="line1"><span id="briefName">—</span><a class="phone" id="briefPhone" href="#" hidden>전화</a></div>
@@ -2898,7 +2945,7 @@
   <div class="modal-overlay" id="evalModal">
     <div class="modal">
       <div class="modal-hd">
-        <h2>초회 평가 (STEP01)</h2>
+        <h2 id="evalModalTitle">초회 평가 (STEP01)</h2>
         <button type="button" class="modal-close" onclick="requestCloseEvalModal()">×</button>
       </div>
       <div class="eval-tabs">
@@ -2907,6 +2954,15 @@
       </div>
       <div class="eval-pane on" id="evalWrite">
         <p class="eval-member-hint" id="evalMemberHint">—</p>
+        <div class="eval-mode-switch" id="evalModeSwitch">
+          <button type="button" data-eval-mode="face" onclick="setEvalMode_('face')">얼굴</button>
+          <button type="button" data-eval-mode="body" onclick="setEvalMode_('body')">몸</button>
+        </div>
+        <p class="eval-reeval-hint" id="evalReevalHint" hidden>옅은 테두리는 초회에 골랐던 항목입니다. 이번 회차 값만 고치면 됩니다.</p>
+        <div class="eval-tier eval-tier--general">
+          <div class="eval-tier-hd">General (전반)</div>
+          <p>① 문진 · ② 시진 · ③ 움직임</p>
+        </div>
         <div class="eval-prefill-panel" id="evalWellnessPrefillPanel" hidden>
           <div class="eval-prefill-hd">사전 평가 참고</div>
           <p class="eval-prefill-meta" id="evalWellnessPrefillMeta"></p>
@@ -2918,8 +2974,8 @@
           <div class="eval-panel-head">
             <span class="eval-panel-mark" aria-hidden="true">◈</span>
             <div class="eval-panel-head-text">
-              <label>History Taking</label>
-              <p class="eval-panel-desc">내원 목적을 먼저 선택하면 관련 항목이 아래에 표시됩니다 · 통증 선택 시 OPQRST · 다중 선택 가능</p>
+              <label id="evalHistoryLabel">① 문진 History Taking</label>
+              <p class="eval-panel-desc" id="evalHistoryDesc">방문 목적을 먼저 선택하면 관련 항목이 아래에 표시됩니다 · 다중 선택 가능</p>
             </div>
           </div>
           <div class="eval-hist-form" id="evalHistoryForm"></div>
@@ -2928,31 +2984,37 @@
           <div class="eval-panel-head">
             <span class="eval-panel-mark" aria-hidden="true">◎</span>
             <div class="eval-panel-head-text">
-              <label>Inspection</label>
-              <p class="eval-panel-desc">부위별 자세·관찰 소견 · 다중 선택</p>
+              <label id="evalInspectionLabel">② 시진 Inspection</label>
+              <p class="eval-panel-desc" id="evalInspectionDesc">부위별 자세·관찰 소견 · 다중 선택</p>
             </div>
           </div>
           <div class="eval-hist-form" id="evalInspectionForm"></div>
+          <div id="evalMarkBoardInspection"></div>
         </div>
         <div class="eval-panel eval-panel--movement">
           <div class="eval-panel-head">
             <span class="eval-panel-mark" aria-hidden="true">↻</span>
             <div class="eval-panel-head-text">
-              <label>Movement Test</label>
-              <p class="eval-panel-desc">부위를 고른 뒤 문제 동작을 선택 · 다중 선택</p>
+              <label id="evalMovementLabel">③ 움직임 Movement</label>
+              <p class="eval-panel-desc" id="evalMovementDesc">확인한 동작과 결과를 먼저 고르고, 문제 동작을 이어서 적습니다</p>
             </div>
           </div>
           <div class="eval-hist-form" id="evalMovementForm"></div>
+        </div>
+        <div class="eval-tier eval-tier--part">
+          <div class="eval-tier-hd">Part (부위)</div>
+          <p>④ 촉진</p>
         </div>
         <div class="eval-panel eval-panel--palpation">
           <div class="eval-panel-head">
             <span class="eval-panel-mark" aria-hidden="true">⊕</span>
             <div class="eval-panel-head-text">
-              <label>Palpation</label>
-              <p class="eval-panel-desc">세부 부위 · 촉진 소견 · 다중 선택</p>
+              <label id="evalPalpationLabel">④ 촉진 Palpation</label>
+              <p class="eval-panel-desc" id="evalPalpationDesc">세부 부위 · 촉진 소견 · 다중 선택</p>
             </div>
           </div>
           <div class="eval-hist-form" id="evalPalpationForm"></div>
+          <div id="evalMarkBoardPalpation"></div>
         </div>
         <div class="field"><label>추가 메모</label><textarea id="evalMemo" rows="2"></textarea></div>
         <label class="check-inline"><input type="checkbox" id="evalSendMember"> 저장 후 회원에게 발송 (AI 리포트 요약)</label>
@@ -2963,6 +3025,7 @@
         <p id="evalViewEmpty" class="empty-hint">작성 탭에서 평가한 뒤 「AI 리포트 생성」을 누르면 상담 요약과 프로그램 추천이 바로 나옵니다.</p>
         <div id="evalViewContent" hidden>
           <p style="font-size:11px;color:var(--dim);margin-bottom:8px;" id="evalViewDate"></p>
+          <div class="eval-compare" id="evalCompare" hidden></div>
           <div class="eval-report-label eval-report-label--summary">상담 요약</div>
           <div class="eval-consult-summary" id="evalConsultSummary"></div>
           <div id="evalProgramRecommendation"></div>
@@ -2978,9 +3041,30 @@
             <div class="eval-send-btns">
               <button type="button" class="btn btn-primary" id="evalSaveBtn" onclick="saveEvalToMemberBrief()">저장</button>
               <button type="button" class="btn btn-green" onclick="sendEvalSms()">보내기</button>
+              <button type="button" class="btn btn-ghost" id="evalReevalBtn" onclick="startEvalReeval_()">재평가 작성</button>
+              <button type="button" class="btn btn-ghost" id="evalPdfBtn" onclick="openEvalPdfChooser_()">평가지 PDF 받기</button>
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 평가지 PDF 선택 -->
+  <div class="modal-overlay" id="evalPdfModal" onclick="if(event.target===this)closeEvalPdfChooser_()">
+    <div class="modal" role="dialog" aria-labelledby="evalPdfTitle">
+      <div class="modal-hd">
+        <h2 id="evalPdfTitle">평가지 PDF</h2>
+        <button type="button" class="modal-close" onclick="closeEvalPdfChooser_()" aria-label="닫기">×</button>
+      </div>
+      <p class="eval-hist-hint">기기에 저장만 합니다. 문자나 알림톡으로는 보내지 않습니다.</p>
+      <div class="eval-pdf-actions" id="evalPdfAudience">
+        <button type="button" class="btn btn-primary" onclick="chooseEvalPdfAudience_('instructor')">강사용 기록</button>
+        <button type="button" class="btn btn-ghost" onclick="chooseEvalPdfAudience_('member')">회원 설명용</button>
+      </div>
+      <div class="eval-pdf-actions" id="evalPdfRange" hidden>
+        <button type="button" class="btn btn-primary" onclick="chooseEvalPdfRange_('first')">초회만</button>
+        <button type="button" class="btn btn-ghost" onclick="chooseEvalPdfRange_('compare')">초회·최근 비교</button>
       </div>
     </div>
   </div>
@@ -3166,10 +3250,11 @@
   <div class="toast" id="toast"></div>
   <div id="attendTimingLine" aria-hidden="true" style="display:none;position:fixed;left:6px;right:6px;bottom:4px;z-index:50;font-size:10px;line-height:1.35;color:#6b7280;background:rgba(255,255,255,.88);border-radius:6px;padding:3px 6px;pointer-events:none;word-break:keep-all;"></div>
 
+  <script src="eval-sheet.js?v=3"></script>
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
     /** GitHub Pages 배포 확인용 — 오류 메시지에 표시됨 */
-    const INSTRUCTOR_HTML_BUILD = '2026-10-08-history-asc-scroll';
+    const INSTRUCTOR_HTML_BUILD = '2026-12-16-eval-sheet';
     /** 오늘의 회원 칩 선택 전 히스토리·다음예약 미리 로드 (동시 요청 수) */
     const MEMBER_EXTRAS_PREFETCH_CONCURRENCY = 1;
     /** 앱을 열 때 한꺼번에 30여 건을 보내면 Apps Script가 서로 느려져 출석까지 느려진다 — 아직 출석 전인 가까운 회원만 */
@@ -11551,7 +11636,7 @@
       var parts = [];
       var wi = m.wellnessIntake;
       if (wi && (wi.summary || wi.referenceNotes || (wi.chipPrefill && wi.chipPrefill.length))) {
-        var wiLabel = wi.intakeType === 'treatment' ? '통증 문진' : '사전 문진';
+        var wiLabel = wi.intakeType === 'treatment' ? '불편함 문진' : '사전 문진';
         var wiMeta = [];
         if (wi.submittedAt) wiMeta.push(String(wi.submittedAt).slice(0, 10));
         if (wi.channel === 'online') wiMeta.push('온라인');
@@ -11806,6 +11891,7 @@
       if (wrapPanel) wrapPanel.classList.remove('show');
       renderProgramList();
       updateSendBar();
+      maybeShowEvalReevalBanner_(null);
     }
 
     var _memberDetailReq = 0;
@@ -12043,6 +12129,7 @@
         if (!warmDetail) enrichMemberDetailInBackground(m);
       }
       if (fromUser) requestScrollSessionCheckAfterMemberSelect_();
+      maybeShowEvalReevalBanner_(m);
     }
 
     function toggleSectionCollapse(key) {
@@ -15248,6 +15335,16 @@
     }
 
     var EVAL_DRAFT_LS_KEY = 'rm-first-eval-draft-v1';
+    var _evalMode = 'body';
+    var _evalModeManual = false;
+    var _evalRecordKind = 'first';
+    var _evalBaselineSnap = null;
+    var _evalFaceMarks = [];
+    var _evalBodyMarks = [];
+    var _evalMoveResults = {};
+    var _evalExamBank = { face: null, body: null };
+    var _evalMarkRedrawers = [];
+    var _evalPdfAudience = 'instructor';
 
     function loadEvalDraftStore_() {
       try {
@@ -15316,6 +15413,8 @@
       if (!draft) return false;
       if (draft.aiRequested || draft.aiSubmitted || String(draft.aiReport || '').trim()) return true;
       if (String(draft.consultSummary || draft.history || draft.inspection || draft.movement || draft.palpation || draft.memo || '').trim()) return true;
+      if ((draft.faceMarks && draft.faceMarks.length) || (draft.bodyMarks && draft.bodyMarks.length)) return true;
+      if (draft.reevals && draft.reevals.length) return true;
       var hs = draft.historyState || {};
       if (Object.keys(hs).some(function (k) {
         if (k === 'extraMemo') return !!String(hs[k] || '').trim();
@@ -15489,16 +15588,18 @@
     var EVAL_INSPECTION_SECTION = {
       title: 'Inspection',
       items: [
-        evalHistItem('insp_findings', '자세·관찰', '부위별 다중 선택', [
-          { group: '목', sideChips: true, options: ['거북목', '일자목', '기울어짐', '앞틀어짐'] },
-          { group: '어깨', sideChips: true, options: ['라운드 숄더', '내려감', '앞틀어짐'] },
-          { group: '등', options: ['굽은 등', 'Lt 좁아짐', 'Rt 좁아짐', '척추 측만 의심', '앞틀어짐'] },
-          { group: '허리', options: ['허리 전만', '요추전만', 'Lt 좁아짐', 'Rt 좁아짐', '앞틀어짐'] },
-          { group: '골반', options: ['골반 틀어짐', 'Lt 낮음', 'Rt 낮음', '앞틀어짐'] },
-          { group: '무릎·다리', options: ['오다리', 'X자 다리'] },
-        ], true),
+        evalHistItem('insp_findings', '자세·관찰', '부위별 다중 선택', evalBodyInspectionGroups_(), true),
       ],
       extraId: 'evalInspectionExtra',
+      extraPlaceholder: '세부 사항',
+    };
+
+    var EVAL_FACE_INSPECTION_SECTION = {
+      title: 'Inspection',
+      items: [
+        evalHistItem('face_insp', '얼굴 시진', '정면·측면·붓기 · 다중 선택', evalFaceInspectionGroups_(), true),
+      ],
+      extraId: 'evalFaceInspectionExtra',
       extraPlaceholder: '세부 사항',
     };
 
@@ -15508,11 +15609,12 @@
       regionSecId: 'mov_region',
       patternSecId: 'mov_pattern',
       items: [
+        evalHistItem('mov_checked', '확인한 동작', '무엇을 보고 판단했는지 고른 뒤 결과를 남깁니다', evalBodyMoveChecks_(), true),
         evalHistItem('mov_region', '문제 포인트', '부위를 먼저 선택', [
           '코어', '목', '어깨', '등', '허리', '골반·고관절', '하체·무릎·발목',
         ], true),
         evalHistItem('mov_pattern', '문제 동작·상황', '선택한 부위별로 다중 선택', [
-          { id: '통증', label: '통증', reportLabel: '움직일 때 통증' },
+          { id: 'discomfort', label: '불편함', reportLabel: '움직일 때 불편함' },
           { id: '가동성 저하', label: '가동성 저하', reportLabel: '움직임이 잘 안 되거나 뻣뻣함' },
           { id: '굴곡', label: '굴곡', reportLabel: '앞으로 숙일 때 불편' },
           { id: '신전', label: '신전', reportLabel: '뒤로 젖힐 때 불편' },
@@ -15521,6 +15623,20 @@
         ], true),
       ],
       extraId: 'evalMovementExtra',
+      extraPlaceholder: '세부 사항',
+    };
+
+    var EVAL_FACE_MOVEMENT_SECTION = {
+      title: 'Movement',
+      smileMirror: true,
+      items: [
+        evalHistItem('face_mov_open', '입 벌리기·다물기', '', evalFaceOpenOptions_(), true),
+        evalHistItem('face_mov_chew', '씹기', '', [
+          { group: '씹기', sideChips: true, options: ['한쪽으로 씹는 습관'] },
+        ], true),
+        evalHistItem('face_mov_breath', '호흡', '', evalFaceBreathOptions_(), true),
+      ],
+      extraId: 'evalFaceMovementExtra',
       extraPlaceholder: '세부 사항',
     };
 
@@ -15544,13 +15660,23 @@
       extraPlaceholder: '세부 사항',
     };
 
+    var EVAL_FACE_PALPATION_SECTION = {
+      title: 'Palpation',
+      items: [
+        evalHistItem('face_palp_region', '촉진 부위', '얼굴·머리·목 · 다중 선택', evalFacePalpationRegionGroups_(), true),
+        evalHistItem('face_palp_quality', '촉진 소견', '', evalFacePalpationFindings_(), true),
+      ],
+      extraId: 'evalFacePalpationExtra',
+      extraPlaceholder: '세부 사항',
+    };
+
     var EVAL_HISTORY_GROUPS = (function () {
       var wellnessGoals = [
-        { id: 'pain', label: '통증' },
+        { id: 'pain', label: '불편함' },
         { id: 'stretch', label: '유연성 향상' },
-        { id: 'posture', label: '자세·체형 교정' },
+        { id: 'posture', label: '자세·체형 관리' },
         { id: 'fitness', label: '기능·체력 향상' },
-        { id: 'face', label: '얼굴 교정·관리' },
+        { id: 'face', label: '얼굴 관리' },
         { id: 'prevention', label: '예방·셀프 케어' },
       ];
       return [
@@ -15558,8 +15684,8 @@
           alwaysVisible: true,
           sectionKind: 'goals',
           step: '◈',
-          title: '내원 목적',
-          sub: '웰니스 목표 · 다중 선택',
+          title: '방문 목적',
+          sub: '방문 목적 · 다중 선택',
           items: [evalHistItem('goal', '', '', wellnessGoals, true)],
         },
         {
@@ -15582,7 +15708,7 @@
           step: '▸',
           groupTag: '[자세]',
           items: [
-            evalHistItem('posture_focus', '우선 교정 부위', '', [
+            evalHistItem('posture_focus', '먼저 볼 부위', '', [
               '거북목·목', '굽은 어깨·등', '어깨 비대칭', '척추 측만',
               '허리 전만', '골반 틀어짐', '골반·허리', '무릎·다리 정렬',
               '전신 균형·체형',
@@ -15613,7 +15739,7 @@
           groupTag: '[예방]',
           items: [
             evalHistItem('prev_reason', '관리 이유', '', [
-              '통증 재발 걱정', '치료 후 유지', '예방·습관 교정', '스스로 관리 배우기',
+              '불편함 재발 걱정', '병원 확인 후 관리', '예방·습관 만들기', '스스로 관리 배우기',
             ], true),
             evalHistItem('prev_area', '관리 부위', '', [
               '목·어깨', '허리·골반', '무릎·하지', '전신·여러 곳',
@@ -15629,15 +15755,7 @@
             evalHistItem('face_focus', '개선 우선', '', [
               '안면 비대칭', '얼굴 축소·붓기', '턱·목 라인', '전체 균형',
             ], true),
-            evalHistItem('face_smile_screen', '스마일 스크린', '한 장면에서 깨지는 항목 · 10단계 처방 축', [
-              '입술이 벌어진 채 휴식',
-              '좌우 스마일 높이·볼륨 다름',
-              '스마일 때 턱이 앞·옆으로',
-              '혀가 바닥에 깔림',
-              '입으로 숨·어깨 들림',
-              '표정 때 목·두피가 따라옴',
-              '스마일 때 호흡이 멈춤',
-            ], true),
+            evalHistItem('face_smile_screen', '스마일 스크린', '한 장면에서 깨지는 항목 · 10단계 운동 기준 · 움직임 평가와 같은 기록', evalSmileOptions_(), true),
             evalHistItem('face_symptom', '동반 증상', '', [
               '두통·어깨 결림', '턱·저작 불편', '특별히 없음(미용·균형)',
             ], true),
@@ -15648,7 +15766,7 @@
           sectionKind: 'pain',
           step: '◉',
           stepClass: 'clinical',
-          title: '통증 문진',
+          title: '불편함 문진',
           sub: 'OPQRST',
           items: [
             evalHistItem('cc', 'C/C — Chief Complaint', '', [
@@ -15680,6 +15798,25 @@
             ], true, { otherNote: true }),
           ],
         },
+        {
+          bodyOnly: true,
+          sectionKind: 'detail',
+          step: '▸',
+          groupTag: '[생활]',
+          title: '생활·주의',
+          sub: '움직임 배경',
+          wish: true,
+          items: [
+            evalHistItem('life_exercise', '운동 경험', '', [
+              '거의 없음', '가끔', '주 2~3회', '꾸준히',
+            ], true),
+            evalHistItem('life_caution', '운동 시 주의', '진단명을 나열하지 않고, 움직임 때 주의할 점만 남깁니다', [
+              { id: '최근 수술·부상 있음', label: '최근 수술·부상 있음', note: true, notePlaceholder: '언제·어디인지 짧게' },
+              { id: '임신', label: '임신' },
+              { id: '기타', label: '기타', note: true, notePlaceholder: '주의할 점' },
+            ], true),
+          ],
+        },
         { isMemo: true, title: '그 외 사항', step: '✎', stepClass: 'memo', showWhenAnyGoal: true },
       ];
     })();
@@ -15700,7 +15837,7 @@
         sectionKind: 'pain',
         step: '◉',
         stepClass: 'clinical',
-        title: '통증 문진 ' + n,
+        title: '불편함 문진 ' + n,
         sub: 'OPQRST',
         items: (src.items || []).map(function (it) {
           return {
@@ -15776,6 +15913,7 @@
 
     function evalGroupShouldShow(grp, goalIds) {
       if (grp.alwaysVisible) return true;
+      if (grp.bodyOnly) return _evalMode === 'body';
       if (grp.showWhenAnyGoal && goalIds.length) return true;
       if (grp.showWhenPain && goalIds.indexOf('pain') >= 0) return true;
       if (grp.showWhenGoals && grp.showWhenGoals.length) {
@@ -15842,7 +15980,7 @@
           }
         });
       });
-      [EVAL_INSPECTION_SECTION, EVAL_MOVEMENT_SECTION, EVAL_PALPATION_SECTION].forEach(function(block) {
+      evalExamBlocks_().forEach(function(block) {
         (block.items || []).forEach(function(sec) {
           flat.push({ id: sec.id, title: sec.title, multi: sec.multi, examBlock: block.title });
           (sec.groups || []).forEach(function (g) {
@@ -15952,7 +16090,28 @@
         escapeHtml(opt.label) + '</button>';
     }
 
+    function renderEvalGoalRow_(sec) {
+      var faceOpts = [];
+      var bodyOpts = [];
+      (sec.options || []).forEach(function (opt) {
+        if (opt.id === 'face') faceOpts.push(opt);
+        else bodyOpts.push(opt);
+      });
+      function chips(list) {
+        return '<div class="eval-hist-chips">' + list.map(function (opt) {
+          return renderEvalHistChipBtn_(sec, opt);
+        }).join('') + '</div>';
+      }
+      return (
+        '<div class="eval-hist-subrow" data-sec-id="goal">' +
+          chips(faceOpts) +
+          '<details class="eval-more-goals"><summary>함께 볼 목적</summary>' + chips(bodyOpts) + '</details>' +
+        '</div>'
+      );
+    }
+
     function renderEvalHistoryChipRow(sec) {
+      if (sec && sec.id === 'goal' && _evalMode === 'face') return renderEvalGoalRow_(sec);
       var chipsHtml;
       if (sec.groups && sec.groups.length) {
         var optByLabel = {};
@@ -16037,8 +16196,61 @@
         '<div class="eval-hist-section' + kindCls + hiddenCls + '"' + groupAttr + '>' +
           '<div class="eval-hist-section-hd">' + hd + '</div>' +
           (grp.items || []).map(renderEvalHistoryChipRow).join('') +
+          (grp.wish
+            ? '<div class="eval-hist-subrow"><div class="eval-hist-subtitle">하고 싶은 움직임</div><textarea id="evalWishLine" class="eval-hist-note" rows="2" placeholder="회원이 하고 싶은 움직임 한 줄"></textarea></div>'
+            : '') +
         '</div>'
       );
+    }
+
+    function renderEvalSmileMirrorHtml_() {
+      var sec = null;
+      EVAL_HISTORY_GROUPS.forEach(function (g) {
+        (g.items || []).forEach(function (it) { if (it.id === 'face_smile_screen') sec = it; });
+      });
+      if (!sec) return '';
+      var chips = (sec.options || []).map(function (opt) {
+        return renderEvalHistChipBtn_(sec, opt);
+      }).join('');
+      return (
+        '<div class="eval-hist-subrow eval-smile-mirror">' +
+          '<div class="eval-hist-subtitle">스마일 스크린</div>' +
+          '<p class="eval-hist-hint">문진과 같은 기록입니다. 여기서 고르면 문진에도 함께 보입니다.</p>' +
+          '<div class="eval-hist-chips">' + chips + '</div>' +
+        '</div>'
+      );
+    }
+
+    function renderEvalMoveResultRows_() {
+      var wrap = document.getElementById('evalMoveResultRows');
+      if (!wrap) return;
+      var actions = evalChipSelectionsForSec('mov_checked');
+      Object.keys(_evalMoveResults).forEach(function (action) {
+        if (actions.indexOf(action) < 0) delete _evalMoveResults[action];
+      });
+      if (!actions.length) {
+        wrap.innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = actions.map(function (action) {
+        var selected = _evalMoveResults[action] || '';
+        var chips = evalMoveResultOptions_().map(function (opt) {
+          var on = selected === opt ? ' on' : '';
+          return '<button type="button" class="eval-hist-chip' + on + '" data-action="' + escapeHtml(action) + '"' +
+            ' data-val="' + escapeHtml(opt) + '" onclick="toggleEvalMoveResult_(this)">' + escapeHtml(opt) + '</button>';
+        }).join('');
+        return '<div class="eval-mov-pattern-block"><div class="eval-hist-subtitle">' + escapeHtml(action) + ' · 결과</div><div class="eval-hist-chips">' + chips + '</div></div>';
+      }).join('');
+    }
+
+    function toggleEvalMoveResult_(btn) {
+      if (!btn) return;
+      var action = btn.getAttribute('data-action') || '';
+      var val = btn.dataset.val || '';
+      if (!action) return;
+      _evalMoveResults[action] = _evalMoveResults[action] === val ? '' : val;
+      renderEvalMoveResultRows_();
+      renderEvalExamDetails_(EVAL_MOVEMENT_SECTION);
     }
 
     function renderEvalExamBlock(section, rootId) {
@@ -16047,10 +16259,16 @@
       var itemsHtml;
       if (section.pairRegionPattern) {
         var regionSec = (section.items || []).find(function (it) { return it.id === section.regionSecId; }) || section.items[0];
-        itemsHtml = renderEvalHistoryChipRow(regionSec) +
+        var lead = (section.items || []).filter(function (it) {
+          return it.id !== section.regionSecId && it.id !== section.patternSecId;
+        });
+        itemsHtml = lead.map(renderEvalHistoryChipRow).join('') +
+          '<div class="eval-move-results" id="evalMoveResultRows"></div>' +
+          renderEvalHistoryChipRow(regionSec) +
           '<div class="eval-hist-subrow eval-mov-pattern-wrap" id="' + escapeHtml(section.extraId) + 'Patterns"></div>';
       } else {
-        itemsHtml = (section.items || []).map(renderEvalHistoryChipRow).join('');
+        itemsHtml = (section.smileMirror ? renderEvalSmileMirrorHtml_() : '') +
+          (section.items || []).map(renderEvalHistoryChipRow).join('');
       }
       root.innerHTML =
         itemsHtml +
@@ -16058,7 +16276,10 @@
           '<div class="eval-hist-subtitle">세부 사항</div>' +
           '<div class="eval-exam-details-body" id="' + escapeHtml(evalExamDetailsRootId_(section)) + '"></div>' +
         '</div>';
-      if (section.pairRegionPattern) renderEvalMovementPatternRows_(section);
+      if (section.pairRegionPattern) {
+        renderEvalMoveResultRows_();
+        renderEvalMovementPatternRows_(section);
+      }
       renderEvalExamDetails_(section);
     }
 
@@ -16070,7 +16291,20 @@
     var _evalMovementPairs = {};
 
     function evalExamBlocks_() {
+      if (_evalMode === 'face') {
+        return [EVAL_FACE_INSPECTION_SECTION, EVAL_FACE_MOVEMENT_SECTION, EVAL_FACE_PALPATION_SECTION];
+      }
       return [EVAL_INSPECTION_SECTION, EVAL_MOVEMENT_SECTION, EVAL_PALPATION_SECTION];
+    }
+
+    function evalActiveInspection_() {
+      return _evalMode === 'face' ? EVAL_FACE_INSPECTION_SECTION : EVAL_INSPECTION_SECTION;
+    }
+    function evalActiveMovement_() {
+      return _evalMode === 'face' ? EVAL_FACE_MOVEMENT_SECTION : EVAL_MOVEMENT_SECTION;
+    }
+    function evalActivePalpation_() {
+      return _evalMode === 'face' ? EVAL_FACE_PALPATION_SECTION : EVAL_PALPATION_SECTION;
     }
 
     function evalMovementPairKey_(region, pattern) {
@@ -16207,6 +16441,12 @@
       });
       _evalExamDetailNotes = {};
       _evalMovementPairs = {};
+      _evalFaceMarks = [];
+      _evalBodyMarks = [];
+      _evalMoveResults = {};
+      _evalExamBank = { face: null, body: null };
+      var wishClear = document.getElementById('evalWishLine');
+      if (wishClear) wishClear.value = '';
       evalExamBlocks_().forEach(function (block) {
         if (block.pairRegionPattern) renderEvalMovementPatternRows_(block);
         renderEvalExamDetails_(block);
@@ -16218,6 +16458,7 @@
       var panel = document.getElementById('evalWellnessPrefillPanel');
       if (panel) panel.hidden = true;
       updateEvalFormVisibility();
+      renderEvalMarkBoards_();
     }
 
     function evalChipValMatches_(btnVal, itemVal) {
@@ -16267,7 +16508,7 @@
       var applied = 0;
       chipPrefill.forEach(function (item) {
         if (!item || !item.sec || !item.val) return;
-        var want = item.val;
+        var want = evalAliasChipVal_(item.sec, item.val);
         var wantGrp = item.group || '';
         var parsed = String(want).match(/^(.+?) · (.+)$/);
         if (parsed && !wantGrp) {
@@ -16322,7 +16563,7 @@
       }
       var intake = data.intake || {};
       var isTreatment = intake.intakeType === 'treatment';
-      if (hd) hd.textContent = isTreatment ? '통증 문진 참고' : '사전 평가 참고';
+      if (hd) hd.textContent = isTreatment ? '불편함 문진 참고' : '사전 평가 참고';
       var submitted = '';
       if (intake.submittedAt) submitted = String(intake.submittedAt).slice(0, 16).replace('T', ' ');
       var channel = intake.channel === 'online' ? '온라인' : (intake.channel === 'visit' ? '센터 방문' : '');
@@ -16390,13 +16631,15 @@
       root.innerHTML = EVAL_HISTORY_GROUPS.map(renderEvalHistoryGroupSection).join('') +
         '<div id="evalExtraPainBlocks"></div>' +
         '<div class="eval-add-pain-wrap eval-hist-hidden" id="evalAddPainWrap">' +
-          '<button type="button" class="eval-add-pain-btn" onclick="addEvalPainBlock_()">통증 추가</button>' +
+          '<button type="button" class="eval-add-pain-btn" onclick="addEvalPainBlock_()">불편함 추가</button>' +
         '</div>';
       renderEvalExtraPainBlocks_();
-      renderEvalExamBlock(EVAL_INSPECTION_SECTION, 'evalInspectionForm');
-      renderEvalExamBlock(EVAL_MOVEMENT_SECTION, 'evalMovementForm');
-      renderEvalExamBlock(EVAL_PALPATION_SECTION, 'evalPalpationForm');
+      renderEvalExamBlock(evalActiveInspection_(), 'evalInspectionForm');
+      renderEvalExamBlock(evalActiveMovement_(), 'evalMovementForm');
+      renderEvalExamBlock(evalActivePalpation_(), 'evalPalpationForm');
       updateEvalFormVisibility();
+      updateEvalModeChrome_();
+      renderEvalMarkBoards_();
     }
 
     function toggleEvalHistChip(btn) {
@@ -16408,7 +16651,7 @@
         (g.items || []).forEach(function (it) { if (it.id === secId) grpItem = it; });
       });
       if (!grpItem) {
-        [EVAL_INSPECTION_SECTION, EVAL_MOVEMENT_SECTION, EVAL_PALPATION_SECTION].forEach(function(block) {
+        evalExamBlocks_().forEach(function(block) {
           (block.items || []).forEach(function(it) { if (it.id === secId) grpItem = it; });
         });
       }
@@ -16445,6 +16688,8 @@
       }
       updateEvalChipNotesVisibility_(secId);
       refreshEvalExamDetailsForSec_(secId);
+      syncEvalChipTwins_(secId, btn.dataset.val || btn.textContent.trim(), btn.classList.contains('on'));
+      if (secId === 'mov_checked') renderEvalMoveResultRows_();
     }
 
     function updateEvalChipNotesVisibility_(secId) {
@@ -16469,10 +16714,21 @@
 
     function evalChipSelectionsForSec(secId) {
       var selected = [];
+      var seen = {};
       document.querySelectorAll('.eval-hist-chip[data-sec="' + secId + '"].on').forEach(function (el) {
-        selected.push(el.dataset.val || el.textContent.trim());
+        var v = el.dataset.val || el.textContent.trim();
+        if (seen[v]) return;
+        seen[v] = 1;
+        selected.push(v);
       });
       return selected;
+    }
+
+    function syncEvalChipTwins_(secId, val, on) {
+      document.querySelectorAll('.eval-hist-chip[data-sec="' + secId + '"]').forEach(function (el) {
+        if ((el.dataset.val || '') !== val) return;
+        el.classList.toggle('on', !!on);
+      });
     }
 
     function compileEvalHistoryText() {
@@ -16510,6 +16766,13 @@
         rows.forEach(function (r) { lines.push(r); });
         lines.push('');
       });
+      var wish = document.getElementById('evalWishLine');
+      var wishText = wish ? String(wish.value || '').trim() : '';
+      if (wishText && _evalMode === 'body') {
+        lines.push('■ 하고 싶은 움직임');
+        lines.push('  · ' + wishText);
+        lines.push('');
+      }
       var extra = document.getElementById('evalHistoryExtraMemo');
       var extraText = extra ? String(extra.value || '').trim() : '';
       if (extraText && goalIds.length) {
@@ -16526,12 +16789,22 @@
       return (hit && hit.reportLabel) ? hit.reportLabel : pattern;
     }
 
+    function compileEvalMoveChecksText_() {
+      var lines = [];
+      evalChipSelectionsForSec('mov_checked').forEach(function (action) {
+        var result = _evalMoveResults[action] || '';
+        lines.push(action + (result ? ': ' + result : ''));
+      });
+      return lines;
+    }
+
     function compileEvalExamText(section) {
       if (!section) return '';
       collectEvalExamDetailNotes_(section);
       var notes = _evalExamDetailNotes[section.extraId] || {};
       var lines = [];
       if (section.pairRegionPattern) {
+        compileEvalMoveChecksText_().forEach(function (line) { lines.push(line); });
         var patternSec = evalMovementPatternSec_(section);
         evalChipSelectionsForSec(section.regionSecId || 'mov_region').forEach(function (region) {
           var pats = _evalMovementPairs[region] || [];
@@ -16576,10 +16849,10 @@
       stretch: {
         name: '유연성 향상 프로그램',
         desc: 'P-스트레칭·근막경선 스트레칭으로 뻣뻣함을 개선하고 가동범위를 회복합니다.',
-        next: '유연성 회복 후 생활습관·자세 교정 → 기능운동으로 연결합니다.',
+        next: '유연성 회복 후 생활습관·자세 관리로 이어지고, 기능운동으로 연결합니다.',
       },
       posture: {
-        name: '자세·체형 교정 프로그램',
+        name: '자세·체형 관리 프로그램',
         desc: '편안한 호흡을 기준으로 누운 자세→앉기→서기 순으로 바른 자세를 만듭니다.',
         next: '자세가 안정되면 기능운동·일상 활동으로 이어집니다.',
       },
@@ -16589,9 +16862,9 @@
         next: '기능 향상 후 스포츠·고강도 활동으로 확장할 수 있습니다.',
       },
       face: {
-        name: 'IFC 얼굴 교정 프로그램',
-        desc: '두개골·안면 구조와 자세의 연결에서 접근해 얼굴 균형을 회복합니다.',
-        next: '얼굴 교정 후 자세·체형 관리와 병행하면 효과적입니다.',
+        name: '리얼페이스 프로그램',
+        desc: '두개골·안면 구조와 자세의 연결에서 접근해 얼굴 균형을 살핍니다.',
+        next: '얼굴 관리와 함께 자세·체형 관리를 이어 가면 좋습니다.',
       },
       prevention: {
         name: '예방·셀프 케어 프로그램',
@@ -16601,8 +16874,6 @@
     };
 
     var EVAL_CARE_PATH_STEPS = [
-      { id: 'invasive', short: '의료', label: '전문 의료', desc: '병원 검사·치료 우선' },
-      { id: 'manual', short: '도수', label: '비침습 치료', desc: '도수·충격파·고주파' },
       { id: 'pstr', short: 'P', label: 'Passive', desc: '패시브 스트레칭' },
       { id: 'aa', short: 'AA', label: 'Assisted Active', desc: 'ROM 회복' },
       { id: 'active', short: 'A', label: 'Active', desc: '생활습관·자세' },
@@ -16614,7 +16885,8 @@
       getEvalHistoryChipSections().forEach(function (sec) {
         var selected = [];
         document.querySelectorAll('.eval-hist-chip[data-sec="' + sec.id + '"].on').forEach(function (el) {
-          selected.push(el.dataset.val || el.textContent.trim());
+          var v = el.dataset.val || el.textContent.trim();
+          if (selected.indexOf(v) < 0) selected.push(v);
         });
         out[sec.id] = selected;
       });
@@ -16623,6 +16895,8 @@
       });
       var extra = document.getElementById('evalHistoryExtraMemo');
       out.extraMemo = extra ? String(extra.value || '').trim() : '';
+      var wish = document.getElementById('evalWishLine');
+      out.wishLine = wish ? String(wish.value || '').trim() : '';
       return out;
     }
 
@@ -16652,14 +16926,14 @@
         title: '패시브 스트레칭',
         short: '패시브 스트레칭',
         sub: '강사가 ROM 제공',
-        desc: '굳은 근육·관절을 안전하게 풀어, 통증 없이 가동범위를 확보하는 단계입니다.',
+        desc: '굳은 근육·관절을 안전하게 풀어, 무리 없이 가동범위를 확보하는 단계입니다.',
       },
       {
         num: 2,
         title: '셀프 케어',
         short: '셀프 케어',
         sub: '소도구·자가 관리',
-        desc: '집·센터에서 스스로 통증과 긴장을 관리하는 방법을 익히는 단계입니다.',
+        desc: '집·센터에서 스스로 긴장과 불편함을 관리하는 방법을 익히는 단계입니다.',
       },
       {
         num: 3,
@@ -16670,9 +16944,9 @@
       },
       {
         num: 4,
-        title: '생활습관 · 자세 교정',
+        title: '생활습관 · 자세 관리',
         short: '생활습관·자세',
-        sub: '자세 교정 운동',
+        sub: '자세 관리 운동',
         desc: '일상 습관과 자세를 바꿔, 같은 문제가 반복되지 않게 하는 단계입니다.',
       },
       {
@@ -16706,15 +16980,16 @@
       else if (histHasAny(histState, 'goal', [/예방/])) goalId = 'prevention';
       else if (histHasAny(histState, 'goal', [/자세/])) goalId = 'posture';
 
-      if (histHasAny(histState, 'goal', [/통증/]) && !histHasAny(histState, 'goal', [/유연성|자세|기능|얼굴|예방/])) {
+      var legacyPain = new RegExp(evalLegacyWord_('pain') + '|불편함');
+      if (histHasAny(histState, 'goal', [legacyPain]) && !histHasAny(histState, 'goal', [/유연성|자세|기능|얼굴|예방/])) {
         goalId = 'posture';
       }
 
       var needsMedical = evalNeedsMedicalParallel_(histState);
-      var medicalKind = evalMedicalKind_(histState);
+      var medicalKind = '';
 
       var movementStage = 1;
-      if (needsMedical || histHasAny(histState, 'goal', [/통증/])) {
+      if (needsMedical || histHasAny(histState, 'goal', [legacyPain])) {
         movementStage = 1;
       } else if (goalId === 'prevention') {
         movementStage = 2;
@@ -16730,7 +17005,6 @@
 
       var stageInfo = EVAL_REAL_MOVEMENT_STAGES[movementStage - 1] || EVAL_REAL_MOVEMENT_STAGES[0];
       var careSteps = ['pstr'];
-      if (medicalKind) careSteps.unshift(medicalKind);
       var careLabels = careSteps.map(function (id) {
         var found = EVAL_CARE_PATH_STEPS.find(function (s) { return s.id === id; });
         return found ? found.label : id;
@@ -16738,7 +17012,7 @@
 
       var extra = '';
       if (needsMedical) {
-        extra = '통증 정도나 양상(날카로움·이상감각 등)을 보면 주사·보존 치료가 필요할 수 있어, 전문 의료 또는 비침습 치료를 병행하는 것이 좋습니다. 이와 함께 안전한 패시브 스트레칭은 항상 진행합니다.';
+        extra = '불편함이 크거나 저림·날카로운 느낌이 있으면 병원에 먼저 가 보세요. 안전한 패시브 스트레칭은 함께 진행합니다.';
       }
       var programDesc = [stageInfo.desc, extra].filter(Boolean).join(' ');
 
@@ -16756,10 +17030,10 @@
         movementStageTitle: stageInfo.title,
         movementStageAlimtalk: stageInfo.short,
         consultNote: needsMedical
-          ? '병원 치료와 안전한 패시브 스트레칭을 함께 하는 것이 좋겠습니다.'
+          ? '불편함이 심하거나 저림이 있으면 병원에 먼저 가 보세요.'
           : '',
         alwaysIncludePstr: true,
-        summaryLine: 'Re:Al ' + movementStage + '단계 · ' + stageInfo.title + (needsMedical ? ' · 의료 병행' : ''),
+        summaryLine: '움직임 ' + movementStage + '단계 · ' + stageInfo.title + (needsMedical ? ' · 병원 확인' : ''),
       };
     }
 
@@ -16812,7 +17086,7 @@
 
     /** AI 리포트 plain text → 회원 상담용 카드 HTML */
     function renderEvalMemberReportHtml_(raw) {
-      var text = String(raw || '').trim();
+      var text = evalScrubForbidden_(String(raw || '').trim());
       if (!text) return '';
       var hasStructured = /^##\s/m.test(text) || /^###\s/m.test(text) || /^\d+\.\s/m.test(text);
       if (!hasStructured) {
@@ -16906,20 +17180,20 @@
       }).join('');
 
       var consultHtml = rec.consultNote
-        ? '<div class="eval-rec-consult"><strong>상담 포인트</strong> — ' + escapeHtml(rec.consultNote) + '</div>'
+        ? '<div class="eval-rec-consult"><strong>상담 포인트</strong> — ' + escapeHtml(evalScrubForbidden_(rec.consultNote)) + '</div>'
         : '';
 
       root.innerHTML =
         '<div class="eval-rec-panel">' +
           consultHtml +
           '<div class="eval-rec-block eval-rec-block--roadmap">' +
-            '<div class="eval-rec-block-title eval-rec-block-title--roadmap">관리 로드맵 (PAR) — ' + escapeHtml(rec.careStepLabel || '') + '</div>' +
+            '<div class="eval-rec-block-title eval-rec-block-title--roadmap">관리 로드맵 (PAR) — ' + escapeHtml(evalScrubForbidden_(rec.careStepLabel || '')) + '</div>' +
             '<div class="eval-rec-care"><div class="eval-rec-care-track">' + careHtml + '</div></div>' +
           '</div>' +
           '<div class="eval-rec-hero">' +
             '<div class="rec-tag">리얼 무브먼트 프로그램 추천</div>' +
-            '<div class="rec-name">' + escapeHtml(rec.programName) + '</div>' +
-            '<div class="rec-desc">' + escapeHtml(rec.programDesc) + '</div>' +
+            '<div class="rec-name">' + escapeHtml(evalScrubForbidden_(rec.programName)) + '</div>' +
+            '<div class="rec-desc">' + escapeHtml(evalScrubForbidden_(rec.programDesc)) + '</div>' +
           '</div>' +
           '<div class="eval-rec-block eval-rec-block--stages">' +
             '<div class="eval-rec-block-title eval-rec-block-title--stages">Re:Al Movement 5단계 — 현재 필요 · ' + stageNum + '단계</div>' +
@@ -16956,22 +17230,17 @@
       var histState = gatherEvalHistoryState();
       var rec = computeEvalProgramRecommendation(histState);
       var history = compileEvalHistoryText();
-      var inspection = compileEvalExamText(EVAL_INSPECTION_SECTION);
-      var movement = compileEvalExamText(EVAL_MOVEMENT_SECTION);
-      var palpation = compileEvalExamText(EVAL_PALPATION_SECTION);
+      var inspection = compileEvalExamText(evalActiveInspection_());
+      var movement = compileEvalExamText(evalActiveMovement_());
+      var palpation = compileEvalExamText(evalActivePalpation_());
       var memoEl = document.getElementById('evalMemo');
       var memo = memoEl ? String(memoEl.value || '').trim() : '';
       var sendEl = document.getElementById('evalSendMember');
+      evalStashExamMode_();
       var examChips = {};
-      evalExamBlocks_().forEach(function (block) {
-        (block.items || []).forEach(function (sec) {
-          examChips[sec.id] = evalGroupedChipSaveVals_(sec);
-          (sec.groups || []).forEach(function (g) {
-            if (!g.sideChips) return;
-            var sid = evalInspGroupSideSecId_(sec.id, g.label);
-            examChips[sid] = evalChipSelectionsForSec(sid);
-          });
-        });
+      ['face', 'body'].forEach(function (mode) {
+        var bank = _evalExamBank[mode];
+        if (bank && bank.examChips) Object.assign(examChips, bank.examChips);
       });
       return {
         history: history,
@@ -16982,9 +17251,15 @@
         sendToMember: !!(sendEl && sendEl.checked),
         historyState: histState,
         examChips: examChips,
-        movementPairs: JSON.parse(JSON.stringify(_evalMovementPairs || {})),
+        movementPairs: JSON.parse(JSON.stringify((_evalExamBank.body && _evalExamBank.body.movementPairs) || _evalMovementPairs || {})),
         examDetailNotes: JSON.parse(JSON.stringify(_evalExamDetailNotes || {})),
         chipNotes: gatherEvalChipNotes_(),
+        faceMarks: JSON.parse(JSON.stringify(_evalFaceMarks || [])),
+        bodyMarks: JSON.parse(JSON.stringify(_evalBodyMarks || [])),
+        moveResults: JSON.parse(JSON.stringify((_evalExamBank.body && _evalExamBank.body.moveResults) || _evalMoveResults || {})),
+        examBank: JSON.parse(JSON.stringify(_evalExamBank || {})),
+        mode: _evalMode,
+        recordKind: _evalRecordKind,
         programRecommendation: rec,
         consultSummary: buildEvalConsultSummaryText_({
           history: history,
@@ -17013,9 +17288,30 @@
       addSec(snap.historyState);
       addSec(snap.examChips);
       applyEvalChipPrefill_(prefill);
+      if (snap.examBank) {
+        try { _evalExamBank = JSON.parse(JSON.stringify(snap.examBank)); }
+        catch (eBank) { _evalExamBank = snap.examBank; }
+      }
       if (snap.movementPairs) {
         try { _evalMovementPairs = JSON.parse(JSON.stringify(snap.movementPairs)); }
         catch (e) { _evalMovementPairs = snap.movementPairs || {}; }
+        Object.keys(_evalMovementPairs).forEach(function (region) {
+          _evalMovementPairs[region] = (_evalMovementPairs[region] || []).map(function (p) {
+            return evalAliasChipVal_('mov_pattern', p);
+          });
+        });
+      }
+      if (Array.isArray(snap.faceMarks)) {
+        try { _evalFaceMarks = JSON.parse(JSON.stringify(snap.faceMarks)); }
+        catch (eMarks) { _evalFaceMarks = snap.faceMarks; }
+      }
+      if (Array.isArray(snap.bodyMarks)) {
+        try { _evalBodyMarks = JSON.parse(JSON.stringify(snap.bodyMarks)); }
+        catch (eMarks2) { _evalBodyMarks = snap.bodyMarks; }
+      }
+      if (snap.moveResults) {
+        try { _evalMoveResults = JSON.parse(JSON.stringify(snap.moveResults)); }
+        catch (eMove) { _evalMoveResults = snap.moveResults || {}; }
       }
       if (snap.examDetailNotes) {
         try { _evalExamDetailNotes = JSON.parse(JSON.stringify(snap.examDetailNotes)); }
@@ -17043,6 +17339,11 @@
       if (memo && snap.memo) memo.value = snap.memo;
       var sendEl = document.getElementById('evalSendMember');
       if (sendEl) sendEl.checked = !!snap.sendToMember;
+      var wish = document.getElementById('evalWishLine');
+      if (wish && snap.historyState && snap.historyState.wishLine) wish.value = snap.historyState.wishLine;
+      if (_evalMode === 'body') renderEvalMoveResultRows_();
+      renderEvalMarkBoards_();
+      evalPaintBaselineHints_();
     }
 
     function paintEvalConsultView_(snap, opts) {
@@ -17055,7 +17356,7 @@
       var body = document.getElementById('evalReportBody');
       if (!content) return;
       var info = evalMemberInfo();
-      var summary = String((snap && (snap.consultSummary || snap.history)) || '').trim();
+      var summary = evalScrubForbidden_(String((snap && (snap.consultSummary || snap.history)) || '').trim());
       if (empty) empty.hidden = true;
       content.hidden = false;
       if (dateEl) {
@@ -17064,6 +17365,7 @@
       }
       if (summaryEl) summaryEl.textContent = summary || '(작성된 상담 항목이 없습니다)';
       renderEvalProgramRecommendation((snap && snap.programRecommendation) || null);
+      renderEvalCompare_();
       var report = String(opts.aiReport || (snap && snap.aiReport) || '').trim();
       if (report) {
         if (aiStatus) {
@@ -17103,11 +17405,17 @@
     function getEvalFormSignature_() {
       return [
         compileEvalHistoryText(),
-        compileEvalExamText(EVAL_INSPECTION_SECTION),
-        compileEvalExamText(EVAL_MOVEMENT_SECTION),
-        compileEvalExamText(EVAL_PALPATION_SECTION),
+        compileEvalExamText(evalActiveInspection_()),
+        compileEvalExamText(evalActiveMovement_()),
+        compileEvalExamText(evalActivePalpation_()),
         (document.getElementById('evalMemo') || {}).value || '',
+        (document.getElementById('evalWishLine') || {}).value || '',
         document.getElementById('evalSendMember') && document.getElementById('evalSendMember').checked ? '1' : '0',
+        JSON.stringify(_evalFaceMarks || []),
+        JSON.stringify(_evalBodyMarks || []),
+        JSON.stringify(_evalMoveResults || {}),
+        _evalMode,
+        _evalRecordKind,
       ].join('\x1e').trim();
     }
 
@@ -17147,10 +17455,456 @@
       await submitFirstEval();
     }
 
+    function evalModeForMember_(m) {
+      if (m && normalizeProgramKeyClient(m.program || '') === '작은얼굴') return 'face';
+      return 'body';
+    }
+
+    function evalStashExamMode_() {
+      var chips = {};
+      evalExamBlocks_().forEach(function (block) {
+        (block.items || []).forEach(function (sec) {
+          chips[sec.id] = evalGroupedChipSaveVals_(sec);
+          (sec.groups || []).forEach(function (g) {
+            if (!g.sideChips) return;
+            var sid = evalInspGroupSideSecId_(sec.id, g.label);
+            chips[sid] = evalChipSelectionsForSec(sid);
+          });
+        });
+      });
+      if (!_evalExamBank) _evalExamBank = { face: null, body: null };
+      _evalExamBank[_evalMode] = {
+        examChips: chips,
+        movementPairs: JSON.parse(JSON.stringify(_evalMovementPairs || {})),
+        examDetailNotes: JSON.parse(JSON.stringify(_evalExamDetailNotes || {})),
+        moveResults: JSON.parse(JSON.stringify(_evalMoveResults || {})),
+      };
+    }
+
+    function evalPaintBaselineHints_() {
+      document.querySelectorAll('.eval-hist-chip.was').forEach(function (el) { el.classList.remove('was'); });
+      if (_evalRecordKind !== 'reeval' || !_evalBaselineSnap) return;
+      var selected = {};
+      function add(sec, arr) {
+        (arr || []).forEach(function (v) {
+          if (!v) return;
+          selected[sec + '\n' + evalAliasChipVal_(sec, v)] = 1;
+        });
+      }
+      var base = _evalBaselineSnap;
+      if (base.historyState) {
+        Object.keys(base.historyState).forEach(function (k) {
+          if (k === 'extraMemo' || k === 'wishLine') return;
+          add(k, base.historyState[k]);
+        });
+      }
+      if (base.examChips) Object.keys(base.examChips).forEach(function (k) { add(k, base.examChips[k]); });
+      document.querySelectorAll('.eval-hist-chip').forEach(function (btn) {
+        var sec = btn.dataset.sec || '';
+        var val = btn.dataset.val || '';
+        var grp = btn.getAttribute('data-opt-group') || '';
+        var key = grp ? (grp + ' · ' + val) : val;
+        if (selected[sec + '\n' + key] || selected[sec + '\n' + val]) btn.classList.add('was');
+      });
+    }
+
+    function updateEvalModeChrome_() {
+      var title = document.getElementById('evalModalTitle');
+      var face = _evalMode === 'face';
+      var re = _evalRecordKind === 'reeval';
+      if (title) title.textContent = '초회 평가 (STEP01) · ' + (face ? '얼굴' : '움직임·자세') + (re ? ' · 재평가' : '');
+      document.querySelectorAll('#evalModeSwitch button').forEach(function (btn) {
+        btn.classList.toggle('on', btn.getAttribute('data-eval-mode') === _evalMode);
+      });
+      var hint = document.getElementById('evalReevalHint');
+      if (hint) hint.hidden = !re;
+      var submit = document.getElementById('evalSubmitBtn');
+      if (submit && !submit.dataset.idleLabel) submit.textContent = re ? '재평가 저장' : 'AI 리포트 생성 · 저장';
+      var movDesc = document.getElementById('evalMovementDesc');
+      if (movDesc) {
+        movDesc.textContent = face
+          ? '스마일 스크린은 문진과 같은 기록입니다. 입 벌리기·씹기·호흡을 이어서 봅니다.'
+          : '확인한 동작과 결과를 먼저 고르고, 문제 동작을 이어서 적습니다';
+      }
+    }
+
+    function setEvalMode_(mode) {
+      if (mode !== 'face' && mode !== 'body') return;
+      if (mode === _evalMode) {
+        updateEvalModeChrome_();
+        return;
+      }
+      var snap = null;
+      try { snap = gatherEvalConsultSnapshot_(); } catch (eSnap) { snap = null; }
+      _evalMode = mode;
+      _evalModeManual = true;
+      renderEvalHistoryForm();
+      if (snap) applyEvalFormSnapshot_(snap);
+      var bank = _evalExamBank && _evalExamBank[mode];
+      if (bank && bank.examChips) {
+        var prefill = [];
+        Object.keys(bank.examChips).forEach(function (sec) {
+          (bank.examChips[sec] || []).forEach(function (val) {
+            if (val) prefill.push({ sec: sec, val: val });
+          });
+        });
+        applyEvalChipPrefill_(prefill);
+        if (bank.examDetailNotes) _evalExamDetailNotes = JSON.parse(JSON.stringify(bank.examDetailNotes));
+        if (mode === 'body') {
+          _evalMovementPairs = JSON.parse(JSON.stringify(bank.movementPairs || {}));
+          _evalMoveResults = JSON.parse(JSON.stringify(bank.moveResults || {}));
+          renderEvalMoveResultRows_();
+          renderEvalMovementPatternRows_(EVAL_MOVEMENT_SECTION);
+        }
+        evalExamBlocks_().forEach(function (block) {
+          if (block.pairRegionPattern) renderEvalMovementPatternRows_(block);
+          renderEvalExamDetails_(block);
+        });
+      }
+      updateEvalModeChrome_();
+      evalPaintBaselineHints_();
+    }
+
+    function renderEvalMarkBoards_() {
+      _evalMarkRedrawers = [];
+      var a = document.getElementById('evalMarkBoardInspection');
+      var b = document.getElementById('evalMarkBoardPalpation');
+      if (!a || !b || typeof evalMountMarkBoard !== 'function') return;
+      var views = evalMarkViews_(_evalMode);
+      function getMarks() { return _evalMode === 'face' ? (_evalFaceMarks || []) : (_evalBodyMarks || []); }
+      function setMarks(marks, extra) {
+        if (_evalMode === 'face') _evalFaceMarks = marks;
+        else _evalBodyMarks = marks;
+        if (!extra || !extra.skipRedraw) {
+          _evalMarkRedrawers.forEach(function (fn) { try { fn(); } catch (e) {} });
+        }
+      }
+      evalMountMarkBoard(a, { views: views, defaultKind: 'inspect', getMarks: getMarks, setMarks: setMarks, register: function (fn) { _evalMarkRedrawers.push(fn); } });
+      evalMountMarkBoard(b, { views: views, defaultKind: 'tension', getMarks: getMarks, setMarks: setMarks, register: function (fn) { _evalMarkRedrawers.push(fn); } });
+    }
+
+    function evalLatestReeval_(draft) {
+      var list = (draft && draft.reevals) || [];
+      var best = null;
+      list.forEach(function (r) {
+        if (!r) return;
+        if (!best || String(r.savedAt || '') >= String(best.savedAt || '')) best = r;
+      });
+      return best;
+    }
+
+    function evalPackSnapshot_(snap, reevals) {
+      snap = snap || {};
+      var rec = snap.programRecommendation || {};
+      return {
+        v: 1,
+        mode: snap.mode || _evalMode,
+        savedAt: snap.savedAt || new Date().toISOString(),
+        historyState: snap.historyState || {},
+        examChips: snap.examChips || {},
+        movementPairs: snap.movementPairs || {},
+        examDetailNotes: snap.examDetailNotes || {},
+        chipNotes: snap.chipNotes || {},
+        faceMarks: snap.faceMarks || [],
+        bodyMarks: snap.bodyMarks || [],
+        moveResults: snap.moveResults || {},
+        examBank: snap.examBank || null,
+        history: snap.history || '',
+        inspection: snap.inspection || '',
+        movement: snap.movement || '',
+        palpation: snap.palpation || '',
+        memo: snap.memo || '',
+        programRecommendation: {
+          goalId: rec.goalId || '',
+          programName: rec.programName || '',
+          programDesc: rec.programDesc || '',
+          consultNote: rec.consultNote || '',
+          movementStage: rec.movementStage || 1,
+          summaryLine: rec.summaryLine || '',
+        },
+        aiReport: snap.aiReport || '',
+        reevals: reevals || snap.reevals || [],
+        sessionNo: snap.sessionNo || 1,
+        recordKind: 'first',
+      };
+    }
+
+    function pushEvalSnapshot_(pack) {
+      var info = evalMemberInfo();
+      if (!info.phone || info.phone.length < 10) return Promise.resolve(null);
+      return api({
+        action: 'instructorSaveEvalSnapshot',
+        name: info.name,
+        phone: info.phone,
+        suffix8: (state.selected && state.selected.suffix8) || '',
+        evalSnapshot: JSON.stringify(pack),
+      }, { timeoutMs: 20000 }).then(function (data) {
+        if (data && isUnknownActionResponse_(data) && !sessionStorage.getItem('rm-eval-snapshot-unknown')) {
+          sessionStorage.setItem('rm-eval-snapshot-unknown', '1');
+          toast('이 브라우저에는 저장했습니다. 다른 기기 반영은 서버 배포 후 됩니다.');
+        }
+        return data;
+      }).catch(function () { return null; });
+    }
+
+    function evalAbsorbServerSnapshot_(ev) {
+      if (!ev) return;
+      var raw = ev.evalSnapshot || ev.snapshot || null;
+      if (!raw) return;
+      if (typeof raw === 'string') {
+        try { raw = JSON.parse(raw); } catch (e) { return; }
+      }
+      if (!raw || typeof raw !== 'object') return;
+      if (evalModeForMember_(state.selected) === 'face') raw.mode = 'face';
+      var local = findEvalDraftForMember_(state.selected);
+      if (!evalDraftHasContent_(local)) {
+        persistEvalDraft_(raw, state.selected);
+        var modal = document.getElementById('evalModal');
+        if (modal && modal.classList.contains('open')) {
+          if (raw.mode === 'face' || raw.mode === 'body') _evalMode = raw.mode;
+          renderEvalHistoryForm();
+          applyEvalFormSnapshot_(raw);
+        }
+        return;
+      }
+      var list = ((local && local.reevals) || []).slice();
+      (raw.reevals || []).forEach(function (r) {
+        if (!r) return;
+        var hit = -1;
+        list.forEach(function (x, i) { if (x && x.sessionNo === r.sessionNo) hit = i; });
+        if (hit < 0) list.push(r);
+        else if (String(r.savedAt || '') > String(list[hit].savedAt || '')) list[hit] = r;
+      });
+      persistEvalDraft_({ reevals: list }, state.selected);
+    }
+
+    function evalVisitFlowText_() {
+      var m = state.selected;
+      var list = (m && m.conditionHistory) ? m.conditionHistory : [];
+      var lines = [];
+      list.forEach(function (item) {
+        if (!item) return;
+        var t = '';
+        try { t = formatHistoryDiscomfortDisplay_(item.discomfort); } catch (e) { t = ''; }
+        if (!t && item.sessionNote) t = String(item.sessionNote).split('\n')[0];
+        if (!t) return;
+        var when = String(item.date || item.ymd || '').slice(0, 10);
+        lines.push((when ? when + '  ' : '') + t);
+      });
+      return evalScrubForbidden_(lines.slice(-8).join('\n'));
+    }
+
+    function evalCompareSource_() {
+      var draft = findEvalDraftForMember_(state.selected) || {};
+      var first = draft;
+      if (_evalRecordKind === 'reeval' && _evalBaselineSnap) first = _evalBaselineSnap;
+      else {
+        try {
+          var live = gatherEvalConsultSnapshot_();
+          if (live && (live.history || live.consultSummary)) {
+            first = Object.assign({}, draft, live, { reevals: draft.reevals || live.reevals || [] });
+          }
+        } catch (e) {}
+      }
+      var latest = _evalRecordKind === 'reeval' ? null : evalLatestReeval_(draft);
+      if (_evalRecordKind === 'reeval') {
+        try { latest = gatherEvalConsultSnapshot_(); } catch (e2) { latest = evalLatestReeval_(draft); }
+      }
+      return { first: first || {}, latest: latest, draft: draft };
+    }
+
+    function renderEvalCompare_() {
+      var root = document.getElementById('evalCompare');
+      if (!root) return;
+      var src = evalCompareSource_();
+      if (!src.latest) {
+        root.hidden = true;
+        root.innerHTML = '';
+        return;
+      }
+      var rows = evalBuildCompareRows_([
+        { label: 'General ① 문진', before: src.first.history, after: src.latest.history },
+        { label: 'General ② 시진', before: src.first.inspection, after: src.latest.inspection },
+        { label: 'General ③ 움직임', before: src.first.movement, after: src.latest.movement },
+        { label: 'Part ④ 촉진', before: src.first.palpation, after: src.latest.palpation },
+      ]);
+      var smileBefore = ((src.first.historyState || {}).face_smile_screen || []).length;
+      var smileAfter = ((src.latest.historyState || {}).face_smile_screen || []).length;
+      var html = '<div class="eval-report-label">초회 · 최근 재평가</div><table class="eval-compare-table"><thead><tr><th>항목</th><th>초회</th><th>최근</th><th>변화</th></tr></thead><tbody>';
+      rows.forEach(function (row) {
+        html += '<tr><th>' + escapeHtml(row.label) + '</th><td>' + escapeHtml(row.before || '—').replace(/\n/g, '<br>') + '</td><td>' + escapeHtml(row.after || '—').replace(/\n/g, '<br>') + '</td><td>' + escapeHtml(row.change || '') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+      if (smileBefore || smileAfter) html += '<p class="eval-hist-hint">스마일 스크린 항목 수 · 초회 ' + smileBefore + ' · 최근 ' + smileAfter + '</p>';
+      var flow = evalVisitFlowText_();
+      if (flow) html += '<p class="eval-hist-hint">회차 불편 부위</p><pre class="eval-prefill-body">' + escapeHtml(flow) + '</pre>';
+      root.innerHTML = html;
+      root.hidden = false;
+    }
+
+    function startEvalReeval_() {
+      if (!state.selected) { toast('회원을 먼저 선택해 주세요'); return; }
+      var sessionNo = evalReevalSessionNo_(parseSessionCountsFromMember_(state.selected).attend);
+      _evalBaselineSnap = gatherEvalConsultSnapshot_();
+      delete _evalBaselineSnap.reevals;
+      _evalBaselineSnap.recordKind = 'first';
+      _evalRecordKind = 'reeval';
+      var draft = findEvalDraftForMember_(state.selected) || {};
+      var existing = null;
+      (draft.reevals || []).forEach(function (r) { if (r && r.sessionNo === sessionNo) existing = r; });
+      if (existing) applyEvalFormSnapshot_(existing);
+      updateEvalModeChrome_();
+      evalPaintBaselineHints_();
+      switchEvalTab('evalWrite');
+      markEvalFormClean_();
+    }
+
+    function openEvalForReeval_() {
+      Promise.resolve(openEvalModal()).then(function () {
+        if (!state.selected) return;
+        startEvalReeval_();
+      });
+    }
+
+    function maybeShowEvalReevalBanner_(m) {
+      var el = document.getElementById('evalReevalBanner');
+      if (!el) return;
+      if (!m) { el.hidden = true; return; }
+      var show = evalIsReevalSession_(parseSessionCountsFromMember_(m).attend);
+      el.hidden = !show;
+      if (!show) return;
+      var text = el.querySelector('[data-reeval-text]');
+      var n = evalReevalSessionNo_(parseSessionCountsFromMember_(m).attend);
+      if (text) text.textContent = n + '회차입니다. 재평가를 작성해 주세요.';
+    }
+
+    function evalPdfModel_(audience, range) {
+      var src = evalCompareSource_();
+      var snap = range === 'compare' ? src.first : src.first;
+      if (range !== 'compare' && _evalRecordKind === 'reeval' && src.latest) snap = src.latest;
+      var face = _evalMode === 'face' || (snap && snap.mode === 'face');
+      var info = evalMemberInfo();
+      var branch = '';
+      try { branch = normalizeBranchKeyClient(state.selected && state.selected.branch); } catch (eBr) { branch = ''; }
+      var when = snap && snap.savedAt ? String(snap.savedAt).slice(0, 10) : '';
+      if (!when) {
+        var d = new Date();
+        when = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      }
+      var draft = findEvalDraftForMember_(state.selected) || {};
+      var rec = (snap && snap.programRecommendation) || {};
+      var model = {
+        audience: audience,
+        compare: range === 'compare',
+        mode: face ? 'face' : 'body',
+        title: face ? '얼굴 평가 기록' : '움직임·자세 평가 기록',
+        brand: face ? '리얼페이스' : '리얼무브먼트',
+        name: info.name,
+        phone: audience === 'instructor' && info.phone ? formatPhone(info.phone) : '',
+        branch: branch,
+        when: when,
+        sessionLabel: range === 'compare' ? '초회 · 최근 비교' : ((snap && snap.recordKind === 'reeval') ? ((snap.sessionNo || '') + '회차 재평가') : '초회'),
+        sections: [
+          { tier: 'General', title: '① 문진', text: snap && snap.history },
+          { tier: 'General', title: '② 시진', text: snap && snap.inspection },
+          { tier: 'General', title: '③ 움직임', text: snap && snap.movement },
+          { tier: 'Part', title: '④ 촉진', text: snap && snap.palpation },
+        ],
+        marks: face ? ((snap && snap.faceMarks) || _evalFaceMarks || []) : ((snap && snap.bodyMarks) || _evalBodyMarks || []),
+        memo: snap && snap.memo,
+        recommendation: evalScrubForbidden_([rec.summaryLine, rec.programName, rec.programDesc, rec.consultNote].filter(Boolean).join('\n')),
+        aiReport: (draft && draft.aiReport) || state.evalAiReport || '',
+        visitFlow: evalVisitFlowText_(),
+      };
+      if (range === 'compare' && src.latest) {
+        model.compareRows = evalBuildCompareRows_([
+          { label: 'General ① 문진', before: src.first.history, after: src.latest.history },
+          { label: 'General ② 시진', before: src.first.inspection, after: src.latest.inspection },
+          { label: 'General ③ 움직임', before: src.first.movement, after: src.latest.movement },
+          { label: 'Part ④ 촉진', before: src.first.palpation, after: src.latest.palpation },
+        ]);
+        model.beforeMarks = face ? (src.first.faceMarks || []) : (src.first.bodyMarks || []);
+        model.afterMarks = face ? (src.latest.faceMarks || []) : (src.latest.bodyMarks || []);
+        model.smileCount = {
+          before: ((src.first.historyState || {}).face_smile_screen || []).length,
+          after: ((src.latest.historyState || {}).face_smile_screen || []).length,
+        };
+      }
+      return model;
+    }
+
+    function openEvalPdfChooser_() {
+      var modal = document.getElementById('evalPdfModal');
+      var range = document.getElementById('evalPdfRange');
+      var aud = document.getElementById('evalPdfAudience');
+      if (aud) aud.hidden = false;
+      if (range) range.hidden = true;
+      if (modal) modal.classList.add('open');
+    }
+    function closeEvalPdfChooser_() {
+      var modal = document.getElementById('evalPdfModal');
+      if (modal) modal.classList.remove('open');
+    }
+    function chooseEvalPdfAudience_(audience) {
+      _evalPdfAudience = audience === 'member' ? 'member' : 'instructor';
+      if (evalCompareSource_().latest) {
+        var range = document.getElementById('evalPdfRange');
+        var aud = document.getElementById('evalPdfAudience');
+        if (aud) aud.hidden = true;
+        if (range) range.hidden = false;
+        return;
+      }
+      closeEvalPdfChooser_();
+      evalDownloadRecordPdf_(evalPdfModel_(_evalPdfAudience, 'first')).catch(function () { toast('PDF를 만들지 못했습니다.'); });
+    }
+    function chooseEvalPdfRange_(range) {
+      closeEvalPdfChooser_();
+      evalDownloadRecordPdf_(evalPdfModel_(_evalPdfAudience, range === 'compare' ? 'compare' : 'first')).catch(function () { toast('PDF를 만들지 못했습니다.'); });
+    }
+
+    function saveEvalReeval_() {
+      var member = state.selected;
+      var sessionNo = evalReevalSessionNo_(parseSessionCountsFromMember_(member).attend);
+      var snap = gatherEvalConsultSnapshot_();
+      snap.sessionNo = sessionNo;
+      snap.recordKind = 'reeval';
+      snap.savedAt = new Date().toISOString();
+      delete snap.reevals;
+      var prev = findEvalDraftForMember_(member) || {};
+      var list = (prev.reevals || []).filter(function (r) { return !r || r.sessionNo !== sessionNo; });
+      list.push(snap);
+      persistEvalDraft_({ reevals: list }, member);
+      var first = _evalBaselineSnap || prev;
+      var pack = evalPackSnapshot_(first, list);
+      pack.aiReport = (prev && prev.aiReport) || state.evalAiReport || '';
+      pushEvalSnapshot_(pack);
+      _evalRecordKind = 'first';
+      updateEvalModeChrome_();
+      switchEvalTab('evalView');
+      paintEvalConsultView_(first, { aiReport: pack.aiReport });
+      markEvalFormClean_();
+      toast(sessionNo + '회차 재평가를 저장했습니다.');
+    }
+
     function requestCloseEvalModal() {
       try {
-        if (isEvalFormDirty_()) persistEvalDraft_(gatherEvalConsultSnapshot_());
+        if (_evalRecordKind === 'reeval') {
+          var snap = gatherEvalConsultSnapshot_();
+          var sessionNo = evalReevalSessionNo_(parseSessionCountsFromMember_(state.selected).attend);
+          snap.sessionNo = sessionNo;
+          snap.recordKind = 'reeval';
+          snap.savedAt = new Date().toISOString();
+          delete snap.reevals;
+          var prev = findEvalDraftForMember_(state.selected) || {};
+          var list = (prev.reevals || []).filter(function (r) { return !r || r.sessionNo !== sessionNo; });
+          list.push(snap);
+          persistEvalDraft_({ reevals: list });
+        } else if (isEvalFormDirty_()) {
+          persistEvalDraft_(gatherEvalConsultSnapshot_());
+        }
       } catch (e) { /* ignore */ }
+      _evalRecordKind = 'first';
+      _evalBaselineSnap = null;
       closeEvalModal();
     }
 
@@ -17163,6 +17917,13 @@
         toast('회원을 먼저 선택해 주세요');
         return;
       }
+      _evalRecordKind = 'first';
+      _evalBaselineSnap = null;
+      _evalModeManual = false;
+      var draftPeek = findEvalDraftForMember_(state.selected);
+      var openMode = evalModeForMember_(state.selected);
+      if (openMode !== 'face' && draftPeek && (draftPeek.mode === 'face' || draftPeek.mode === 'body')) openMode = draftPeek.mode;
+      _evalMode = openMode;
       var hint = document.getElementById('evalMemberHint');
       if (hint) {
         hint.textContent = info.phone.length >= 10
@@ -17177,6 +17938,14 @@
       } else {
         await loadWellnessIntakePrefill_(info.phone);
       }
+      if (_evalMode === 'face' && getSelectedEvalGoalIds().indexOf('face') < 0) {
+        var faceBtn = document.querySelector('#evalHistoryForm .eval-hist-chip[data-goal-id="face"]');
+        if (faceBtn) {
+          faceBtn.classList.add('on');
+          updateEvalFormVisibility();
+        }
+      }
+      updateEvalModeChrome_();
       markEvalFormClean_();
       closeEvalLeaveModal_();
       document.getElementById('evalModal').classList.add('open');
@@ -17327,6 +18096,7 @@
         const content = document.getElementById('evalViewContent');
         if (data && data.ok && data.found && data.eval) {
           const ev = data.eval;
+          evalAbsorbServerSnapshot_(ev);
           var localConsult = localSnap && localSnap.consultSummary;
           paintEvalConsultView_({
             consultSummary: localConsult || String(ev.summary || '').trim(),
@@ -17388,7 +18158,7 @@
       const info = evalMemberInfo();
       const m = state.selected;
       const phone = info.phone;
-      const text = state.evalAiReport || state.evalReportText || document.getElementById('evalReportBody').textContent;
+      const text = evalScrubForbidden_(state.evalAiReport || state.evalReportText || document.getElementById('evalReportBody').textContent);
       if (phone.length < 10) { toast('회원을 선택해 주세요'); return; }
       if (!text || text === '(내용 없음)') { toast('보낼 리포트 없음'); return; }
 
@@ -17544,6 +18314,7 @@
 
     async function submitFirstEval() {
       if (_evalSaveInFlight) { toast('이미 저장이 진행 중입니다'); return; }
+      if (_evalRecordKind === 'reeval') { saveEvalReeval_(); return; }
       const info = evalMemberInfo();
       const member = state.selected;
       if (!info.name) { toast('회원을 선택해 주세요'); return; }
@@ -17580,6 +18351,7 @@
         memo: snap.memo,
         sendToMember: snap.sendToMember,
         programRecommendation: snap.programRecommendation,
+        evalSnapshot: JSON.stringify(evalPackSnapshot_(snap, (findEvalDraftForMember_(member) || {}).reevals || [])),
       };
       try {
         const data = await api(payload, { timeoutMs: EVAL_AI_REPORT_TIMEOUT_MS });
@@ -17598,6 +18370,8 @@
             linkedToSuffix8: (member && member.suffix8) || '',
           }, member);
           paintEvalConsultView_(findEvalDraftForMember_(member) || snap, { aiReport: report || null });
+          var packed = evalPackSnapshot_(Object.assign({}, findEvalDraftForMember_(member) || snap, { aiReport: report }), (findEvalDraftForMember_(member) || {}).reevals || []);
+          pushEvalSnapshot_(packed);
           if (briefAfter) {
             state.evalConciseBrief = briefAfter;
             applyFirstEvalBriefToMemberUi_(member, briefAfter, {

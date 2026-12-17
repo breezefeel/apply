@@ -2802,6 +2802,14 @@
     </div>
 
     <div id="panelPlan" class="panel">
+      <section class="card no-print" id="evalFormCard" hidden>
+        <div class="reply-label"><span>평가 양식</span></div>
+        <p class="cert-lead">손으로 쓰는 빈 양식입니다. 이름·날짜·지점·회차 칸만 있고, 회원 정보는 들어 있지 않습니다.</p>
+        <div class="poster-actions">
+          <button type="button" class="btn btn-print" onclick="downloadEvalBlankForm_('face')">얼굴 평가 빈 양식 PDF</button>
+          <button type="button" class="btn btn-ghost" onclick="downloadEvalBlankForm_('body')">움직임·자세 평가 빈 양식 PDF</button>
+        </div>
+      </section>
       <section class="card" id="planAcademyEmpty" hidden>
         <p class="cert-lead" id="planAcademyEmptyText">아직 만든 제안서가 없습니다.</p>
       </section>
@@ -3605,6 +3613,7 @@
 
 <script src="sms-history.js?v=3"></script>
 <script src="poster-carousel.js?v=3"></script>
+<script src="eval-sheet.js?v=3"></script>
 <script>
 (function () {
   var DESC = '1:1 personalized functional rehabilitation training (passive stretching, postural correction, and functional exercise).';
@@ -12636,9 +12645,9 @@
     var academy = isAcademyBranch();
     var items = academy
       ? (consultBranch === 'ifc'
-        ? [{ id: 'poster', label: '포스터' }, { id: 'cert', label: '수료증' }, { id: 'proposal', label: '제안서' }, { id: 'plaque', label: '현판' }]
-        : [{ id: 'poster', label: '포스터' }, { id: 'cert', label: '수료증' }, { id: 'proposal', label: '제안서' }])
-      : [{ id: 'price', label: '가격표' }, { id: 'brochure', label: '브로셔' }, { id: 'sign', label: '입간판' }, { id: 'movement', label: '리얼무브먼트' }, { id: 'face', label: '리얼페이스' }];
+        ? [{ id: 'poster', label: '포스터' }, { id: 'cert', label: '수료증' }, { id: 'proposal', label: '제안서' }, { id: 'plaque', label: '현판' }, { id: 'evalform', label: '평가 양식' }]
+        : [{ id: 'poster', label: '포스터' }, { id: 'cert', label: '수료증' }, { id: 'proposal', label: '제안서' }, { id: 'evalform', label: '평가 양식' }])
+      : [{ id: 'price', label: '가격표' }, { id: 'brochure', label: '브로셔' }, { id: 'sign', label: '입간판' }, { id: 'movement', label: '리얼무브먼트' }, { id: 'face', label: '리얼페이스' }, { id: 'evalform', label: '평가 양식' }];
     var allowed = items.some(function (item) { return item.id === offerView; });
     if (!allowed) offerView = items[0].id;
     nav.innerHTML = items.map(function (item) {
@@ -12656,6 +12665,25 @@
   }
   function applyOfferView() {
     if (appWhich !== 'plan') return;
+    var showEvalForm = offerView === 'evalform';
+    if ($('evalFormCard')) $('evalFormCard').hidden = !showEvalForm;
+    if (showEvalForm) {
+      document.body.classList.remove('offer-price', 'offer-brochure', 'offer-sign', 'offer-plaque');
+      $('panelPlan').classList.add('active');
+      if ($('panelPrice')) $('panelPrice').classList.remove('active');
+      if ($('panelBrochure')) $('panelBrochure').classList.remove('active');
+      if ($('panelSign')) $('panelSign').classList.remove('active');
+      if ($('panelPlaque')) $('panelPlaque').classList.remove('active');
+      if ($('posterCard')) $('posterCard').hidden = true;
+      if ($('certPanel')) $('certPanel').hidden = true;
+      if ($('planAcademyEmpty')) $('planAcademyEmpty').hidden = true;
+      var tools = document.querySelector('#panelPlan .plan-tools');
+      var seed = $('planSeed');
+      if (tools) tools.hidden = true;
+      if (seed) seed.hidden = true;
+      if ($('pageSub')) $('pageSub').textContent = '손으로 쓰는 얼굴 평가, 움직임·자세 평가 빈 양식입니다.';
+      return;
+    }
     var academy = isAcademyBranch();
     var showPrice = !academy && offerView === 'price';
     var showBrochure = !academy && offerView === 'brochure';
@@ -13549,6 +13577,19 @@
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
   }
+  async function downloadEvalBlankForm_(kind) {
+    if (typeof evalBuildBlankCanvases_ !== 'function') return;
+    if (typeof evalLoadDiagrams_ === 'function') await evalLoadDiagrams_();
+    var canvases = evalBuildBlankCanvases_(kind);
+    var images = [];
+    for (var i = 0; i < canvases.length; i++) {
+      var bytes = await planJpegBytes(canvases[i]);
+      images.push({ bytes: bytes, w: canvases[i].width, h: canvases[i].height });
+    }
+    var name = kind === 'face' ? '평가지_얼굴_빈양식.pdf' : '평가지_움직임_빈양식.pdf';
+    planDownloadBlob(planBuildPdf(images, PLAN_A4_PT[0], PLAN_A4_PT[1]), name);
+  }
+  window.downloadEvalBlankForm_ = downloadEvalBlankForm_;
   function planPosterPoints() {
     var outline = (planLetter().outline || []).slice(0, 3);
     return outline.map(function (sec) {
