@@ -10,7 +10,8 @@
 })(function () {
   var EVAL_PDF_W = 1240;
   var EVAL_PDF_H = 1754;
-  var EVAL_PDF_MARGIN = 71;
+  var EVAL_PDF_MARGIN = 58;
+  var EVAL_PDF_FONT = '"Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
 
   function evalLegacyWord_(key) {
     var map = {
@@ -244,10 +245,20 @@
 
   function evalMarkKinds_() {
     return [
-      { id: 'inspect', label: '시진 표시', color: '#7c3aed' },
-      { id: 'tension', label: '촉진 긴장', color: '#d97706' },
-      { id: 'tender', label: '촉진 압통', color: '#c2410c' }
+      { id: 'inspect', label: '시진 표시', color: '#2563EB', shape: 'circle' },
+      { id: 'tension', label: '촉진 긴장', color: '#B45309', shape: 'square' },
+      { id: 'tender', label: '촉진 압통', color: '#B91C1C', shape: 'triangle' }
     ];
+  }
+
+  function evalMarkKind_(kind) {
+    var list = evalMarkKinds_();
+    for (var i = 0; i < list.length; i++) if (list[i].id === kind) return list[i];
+    return list[0];
+  }
+
+  function evalPdfFont_(weight, px) {
+    return String(weight) + ' ' + px + 'px ' + EVAL_PDF_FONT;
   }
 
   function evalMarkColor_(kind) {
@@ -268,22 +279,45 @@
     ctx.restore();
   }
 
+  function evalDrawMarkerShape_(ctx, shape, cx, cy, r) {
+    ctx.beginPath();
+    if (shape === 'square') {
+      var s = r * 1.85;
+      var rr = Math.max(2, r * 0.28);
+      ctx.moveTo(cx - s / 2 + rr, cy - s / 2);
+      ctx.arcTo(cx + s / 2, cy - s / 2, cx + s / 2, cy + s / 2, rr);
+      ctx.arcTo(cx + s / 2, cy + s / 2, cx - s / 2, cy + s / 2, rr);
+      ctx.arcTo(cx - s / 2, cy + s / 2, cx - s / 2, cy - s / 2, rr);
+      ctx.arcTo(cx - s / 2, cy - s / 2, cx + s / 2, cy - s / 2, rr);
+      ctx.closePath();
+    } else if (shape === 'triangle') {
+      ctx.moveTo(cx, cy - r * 1.05);
+      ctx.lineTo(cx + r * 1.02, cy + r * 0.82);
+      ctx.lineTo(cx - r * 1.02, cy + r * 0.82);
+      ctx.closePath();
+    } else {
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    }
+  }
+
   function evalDrawMarksOn_(ctx, marks, view, x, y, w, h) {
     var n = 0;
     (marks || []).forEach(function (m) {
-      if (!m || m.view !== view) return;
+      if (!m) return;
       n += 1;
+      if (m.view !== view) return;
+      var kind = evalMarkKind_(m.kind);
       var px = x + (Number(m.x) || 0) * w;
       var py = y + (Number(m.y) || 0) * h;
-      ctx.beginPath();
-      ctx.fillStyle = evalMarkColor_(m.kind);
-      ctx.arc(px, py, Math.max(5, w * 0.035), 0, Math.PI * 2);
+      var r = Math.max(8, Math.min(16, w * 0.032));
+      ctx.fillStyle = kind.color;
+      evalDrawMarkerShape_(ctx, kind.shape, px, py, r);
       ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.font = '700 ' + Math.max(9, Math.round(w * 0.07)) + 'px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.font = evalPdfFont_(700, Math.max(11, Math.round(r * 0.95)));
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(n), px, py + 0.5);
+      ctx.fillText(String(n), px, py + (kind.shape === 'triangle' ? r * 0.18 : 0.4));
     });
   }
 
@@ -300,7 +334,12 @@
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'eval-mark-kind' + (k.id === kind ? ' on' : '');
-        b.textContent = k.label;
+        var glyph = document.createElement('span');
+        glyph.textContent = k.shape === 'square' ? '■' : k.shape === 'triangle' ? '▲' : '●';
+        glyph.style.color = k.color;
+        glyph.style.marginRight = '4px';
+        b.appendChild(glyph);
+        b.appendChild(document.createTextNode(k.label));
         b.style.borderColor = k.color;
         b.addEventListener('click', function () {
           kind = k.id;
@@ -501,265 +540,667 @@
     return lines;
   }
 
-  function evalPdfPager_(model) {
-    var pages = [];
-    var current = evalPdfNewCanvas_();
-    pages.push(current.canvas);
-    var ctx = current.ctx;
-    var y = EVAL_PDF_MARGIN;
-    var pageNo = 1;
-    var innerW = EVAL_PDF_W - EVAL_PDF_MARGIN * 2;
-    function footer(g, n, total) {
-      var fy = EVAL_PDF_H - EVAL_PDF_MARGIN + 8;
-      g.fillStyle = '#64748b';
-      g.font = '500 16px sans-serif';
-      g.textAlign = 'left';
-      var safe = '하다가 불편하면 바로 멈추세요.';
-      var note = model && model.mode === 'face'
-        ? '이 기록은 얼굴 평가 참고용이며 의학적 판단을 대신하지 않습니다.'
-        : '이 기록은 움직임·자세 평가 참고용이며 의학적 판단을 대신하지 않습니다.';
-      g.fillText(note, EVAL_PDF_MARGIN, fy - 22);
-      g.fillStyle = '#0f172a';
-      g.font = '700 18px sans-serif';
-      g.fillText(safe, EVAL_PDF_MARGIN, fy);
-      g.fillStyle = '#64748b';
-      g.font = '500 16px sans-serif';
-      g.textAlign = 'right';
-      g.fillText(String(n) + (total ? ' / ' + total : ''), EVAL_PDF_W - EVAL_PDF_MARGIN, fy);
-      g.textAlign = 'left';
-    }
-    function header() {
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '800 28px sans-serif';
-      var title = evalScrubForbidden_(model.title || '평가 기록');
-      ctx.fillText(title, EVAL_PDF_MARGIN, y);
-      y += 36;
-      ctx.fillStyle = '#475569';
-      ctx.font = '500 18px sans-serif';
-      var meta = [model.brand || '', model.when || '', model.sessionLabel || '', model.branch || ''].filter(Boolean).join('  ·  ');
-      ctx.fillText(evalScrubForbidden_(meta), EVAL_PDF_MARGIN, y);
-      y += 28;
-      ctx.fillStyle = '#0f172a';
-      ctx.font = '700 20px sans-serif';
-      var who = model.name || '';
-      if (model.audience === 'instructor' && model.phone) who += (who ? '  ·  ' : '') + model.phone;
-      if (who) {
-        ctx.fillText(evalScrubForbidden_(who), EVAL_PDF_MARGIN, y);
-        y += 28;
-      }
-      ctx.strokeStyle = '#e2e8f0';
-      ctx.beginPath();
-      ctx.moveTo(EVAL_PDF_MARGIN, y);
-      ctx.lineTo(EVAL_PDF_W - EVAL_PDF_MARGIN, y);
-      ctx.stroke();
-      y += 16;
-    }
-    header();
-    function need(h) {
-      if (y + h <= EVAL_PDF_H - EVAL_PDF_MARGIN - 64) return;
-      var next = evalPdfNewCanvas_();
-      pages.push(next.canvas);
-      ctx = next.ctx;
-      y = EVAL_PDF_MARGIN;
-      pageNo += 1;
-      header();
-    }
-    function textBlock(label, body, size) {
-      body = evalScrubForbidden_(body || '');
-      if (!body) return;
-      ctx.font = '800 20px sans-serif';
-      need(28);
-      ctx.fillStyle = '#1e3a8a';
-      ctx.textAlign = 'left';
-      ctx.fillText(label, EVAL_PDF_MARGIN, y);
-      y += 28;
-      ctx.font = '500 ' + (size || 18) + 'px sans-serif';
-      ctx.fillStyle = '#0f172a';
-      evalPdfWrap_(ctx, body, innerW).forEach(function (line) {
-        need(24);
-        ctx.fillText(line || ' ', EVAL_PDF_MARGIN, y);
-        y += 24;
-      });
-      y += 10;
-    }
-    function figures(title, views, marks, maxW, maxH) {
-      if (!views || !views.length) return;
-      maxW = maxW || 220;
-      maxH = maxH || 220;
-      var gap = 12;
-      var sized = views.map(function (view) {
-        var aspect = evalDiagramAspect_(view.id);
-        var w = maxW;
-        var h = w / aspect;
-        if (h > maxH) {
-          h = maxH;
-          w = h * aspect;
-        }
-        return { view: view, w: w, h: h };
-      });
-      need(32);
-      ctx.fillStyle = '#1e3a8a';
-      ctx.font = '800 18px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(title, EVAL_PDF_MARGIN, y);
-      y += 24;
-      var x = EVAL_PDF_MARGIN;
-      var rowH = 0;
-      sized.forEach(function (item) {
-        if (x > EVAL_PDF_MARGIN && x + item.w > EVAL_PDF_W - EVAL_PDF_MARGIN) {
-          y += rowH + 20;
-          x = EVAL_PDF_MARGIN;
-          rowH = 0;
-        }
-        need(item.h + 22);
-        evalDrawFigure_(ctx, item.view.id, x, y, item.w, item.h);
-        evalDrawMarksOn_(ctx, marks, item.view.id, x, y, item.w, item.h);
-        ctx.fillStyle = '#475569';
-        ctx.font = '600 13px sans-serif';
-        ctx.fillText(item.view.label, x, y + item.h + 3);
-        if (item.h > rowH) rowH = item.h;
-        x += item.w + gap;
-      });
-      y += rowH + 28;
-      var noteLines = [];
-      var n = 0;
-      (marks || []).forEach(function (m) {
-        if (!m) return;
-        n += 1;
-        var viewLabel = (views.filter(function (v) { return v.id === m.view; })[0] || {}).label || m.view;
-        var kindLabel = (evalMarkKinds_().filter(function (k) { return k.id === m.kind; })[0] || {}).label || '';
-        if (m.note) noteLines.push(n + '. ' + viewLabel + ' · ' + kindLabel + ' — ' + m.note);
-      });
-      if (noteLines.length) textBlock('표시 메모', noteLines.join('\n'), 16);
+  function evalPdfTheme_(mode) {
+    if (mode === 'face') {
+      return {
+        main: '#E1671F', bg: '#FFF7ED', dark: '#A94D17', deep: '#873E13',
+        brand: '리얼페이스', title: '얼굴 평가 리포트', blank: '얼굴 평가 양식'
+      };
     }
     return {
-      textBlock: textBlock,
-      figures: figures,
-      need: need,
-      line: function (t, size, color) {
-        ctx.font = '500 ' + (size || 18) + 'px sans-serif';
-        ctx.fillStyle = color || '#0f172a';
-        evalPdfWrap_(ctx, t, innerW).forEach(function (line) {
-          need(24);
-          ctx.fillText(line, EVAL_PDF_MARGIN, y);
-          y += 24;
-        });
-      },
-      finish: function () {
-        pages.forEach(function (c, i) {
-          footer(c.getContext('2d'), i + 1, pages.length);
-        });
-        return pages;
-      }
+      main: '#129F74', bg: '#ECFDF5', dark: '#0E7757', deep: '#0B5F46',
+      brand: '리얼무브먼트', title: '움직임·자세 평가 리포트', blank: '움직임·자세 평가 양식'
     };
   }
 
-  function evalBlankChecks_(groups) {
-    var lines = [];
-    (groups || []).forEach(function (g) {
-      if (typeof g === 'string') {
-        lines.push('□ ' + g);
-        return;
-      }
-      var opts = (g.options || []).map(function (o) { return '□ ' + o; }).join('   ');
-      var side = g.sideChips ? '    □ Lt  □ Rt' : '';
-      lines.push((g.group || g.label || '') + (opts ? '  ' + opts : '') + side);
+  function evalRoundRect_(ctx, x, y, w, h, r) {
+    var rr = Math.max(0, Math.min(r || 0, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  function evalPdfCard_(ctx, x, y, w, h, opt) {
+    opt = opt || {};
+    ctx.save();
+    evalRoundRect_(ctx, x, y, w, h, opt.r == null ? 14 : opt.r);
+    ctx.fillStyle = opt.fill || '#FFFFFF';
+    ctx.fill();
+    if (opt.stroke !== false) {
+      ctx.strokeStyle = opt.stroke || '#E5E7EB';
+      ctx.lineWidth = opt.lineWidth || 1.5;
+      ctx.stroke();
+    }
+    if (opt.bar) {
+      ctx.fillStyle = opt.bar;
+      ctx.fillRect(x + 1, y + 14, 7, Math.max(10, h - 28));
+    }
+    ctx.restore();
+  }
+
+  function evalPdfFooter_(ctx, page, total) {
+    var y = EVAL_PDF_H - 100;
+    ctx.save();
+    ctx.strokeStyle = '#E5E7EB';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(EVAL_PDF_MARGIN, y);
+    ctx.lineTo(EVAL_PDF_W - EVAL_PDF_MARGIN, y);
+    ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#4B5563';
+    ctx.font = evalPdfFont_(500, 18);
+    ctx.fillText('이 기록은 평가 참고용이며 의학적 판단을 대신하지 않습니다.', EVAL_PDF_MARGIN, y + 12);
+    ctx.fillStyle = '#1F2937';
+    ctx.font = evalPdfFont_(700, 18);
+    ctx.fillText('하다가 불편하면 바로 멈추세요.', EVAL_PDF_MARGIN, y + 38);
+    ctx.fillStyle = '#4B5563';
+    ctx.font = evalPdfFont_(600, 18);
+    ctx.textAlign = 'right';
+    ctx.fillText(String(page) + '/' + String(total), EVAL_PDF_W - EVAL_PDF_MARGIN, y + 38);
+    ctx.restore();
+  }
+
+  function evalPdfChips_(ctx, x, y, maxX, labels, theme) {
+    var cx = x;
+    (labels || []).forEach(function (label) {
+      label = evalScrubForbidden_(String(label || ''));
+      if (!label) return;
+      ctx.font = evalPdfFont_(600, 17);
+      var w = ctx.measureText(label).width + 20;
+      if (cx + w > maxX) return;
+      evalRoundRect_(ctx, cx, y, w, 28, 14);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = theme.main;
+      ctx.stroke();
+      ctx.fillStyle = theme.deep;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, cx + 10, y + 14);
+      cx += w + 8;
     });
-    return lines.join('\n');
+    ctx.textBaseline = 'top';
+  }
+
+  function evalPdfFitLines_(ctx, text, maxW, maxLines) {
+    var all = evalPdfWrap_(ctx, evalScrubForbidden_(text || ''), maxW).filter(function (ln) { return ln; });
+    var lines = all.slice(0, maxLines);
+    if (all.length > maxLines && lines.length) {
+      var last = lines[lines.length - 1];
+      lines[lines.length - 1] = (last.length > 1 ? last.slice(0, -1) : last) + '…';
+    }
+    return lines;
+  }
+
+  function evalSectionText_(model, re) {
+    var hit = (model.sections || []).filter(function (s) { return re.test(String(s.title || '') + String(s.tier || '')); })[0];
+    return hit && hit.text ? hit.text : '';
+  }
+
+  function evalPdfLegendMarks_(ctx, x, y) {
+    var cx = x;
+    evalMarkKinds_().forEach(function (k) {
+      ctx.fillStyle = k.color;
+      evalDrawMarkerShape_(ctx, k.shape, cx + 10, y + 11, 9);
+      ctx.fill();
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(600, 17);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(k.label, cx + 24, y + 11);
+      cx += 24 + ctx.measureText(k.label).width + 16;
+    });
+    ctx.textBaseline = 'top';
+  }
+
+  function evalPdfLegendBlank_(ctx, x, y) {
+    var items = [
+      { shape: 'circle', label: '시진 표시' },
+      { shape: 'square', label: '촉진 긴장' },
+      { shape: 'triangle', label: '촉진 압통' }
+    ];
+    var cx = x;
+    ctx.lineWidth = 1.7;
+    ctx.strokeStyle = '#475569';
+    ctx.fillStyle = '#1F2937';
+    ctx.font = evalPdfFont_(600, 17);
+    ctx.textBaseline = 'middle';
+    items.forEach(function (item) {
+      ctx.beginPath();
+      evalDrawMarkerShape_(ctx, item.shape, cx + 10, y + 11, 8);
+      ctx.stroke();
+      ctx.fillText(item.label, cx + 24, y + 11);
+      cx += 24 + ctx.measureText(item.label).width + 18;
+    });
+    ctx.textBaseline = 'top';
+  }
+
+  function evalPdfPlaceFigs_(ctx, x, y, w, h, views, marks) {
+    if (!views || !views.length || w < 30 || h < 30) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    if (views.length <= 2) {
+      var gap = 18;
+      var slot = (w - gap) / views.length;
+      views.forEach(function (view, i) {
+        var aspect = evalDiagramAspect_(view.id);
+        var fw = slot - 8;
+        var fh = fw / aspect;
+        if (fh > h - 24) { fh = h - 24; fw = fh * aspect; }
+        var fx = x + i * (slot + (views.length === 1 ? 0 : gap / (views.length))) + (slot - fw) / 2;
+        if (views.length === 1) fx = x + (w - fw) / 2;
+        evalDrawFigure_(ctx, view.id, fx, y, fw, fh);
+        evalDrawMarksOn_(ctx, marks, view.id, fx, y, fw, fh);
+        ctx.fillStyle = '#4B5563';
+        ctx.font = evalPdfFont_(600, 17);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(view.label, fx, y + fh + 4);
+      });
+      ctx.restore();
+      return;
+    }
+    var grid = views[0];
+    var rest = views.slice(1);
+    var gap2 = 12;
+    var gridW = Math.min(w * 0.36, (h - 22) * evalDiagramAspect_(grid.id));
+    var gridH = gridW / evalDiagramAspect_(grid.id);
+    if (gridH > h - 22) { gridH = h - 22; gridW = gridH * evalDiagramAspect_(grid.id); }
+    evalDrawFigure_(ctx, grid.id, x, y, gridW, gridH);
+    evalDrawMarksOn_(ctx, marks, grid.id, x, y, gridW, gridH);
+    ctx.fillStyle = '#4B5563';
+    ctx.font = evalPdfFont_(600, 17);
+    ctx.textAlign = 'left';
+    ctx.fillText(grid.label, x, y + gridH + 3);
+    var sx = x + gridW + gap2;
+    var sw = w - gridW - gap2;
+    var rows = Math.ceil(rest.length / 2);
+    var cellW = (sw - gap2) / 2;
+    var cellH = (h - gap2) / rows;
+    rest.forEach(function (view, i) {
+      var col = i % 2;
+      var row = Math.floor(i / 2);
+      var aspect = evalDiagramAspect_(view.id);
+      var fw = cellW;
+      var fh = fw / aspect;
+      if (fh > cellH - 20) { fh = cellH - 20; fw = fh * aspect; }
+      var fx = sx + col * (cellW + gap2) + (cellW - fw) / 2;
+      var fy = y + row * cellH;
+      evalDrawFigure_(ctx, view.id, fx, fy, fw, fh);
+      evalDrawMarksOn_(ctx, marks, view.id, fx, fy, fw, fh);
+      ctx.fillStyle = '#4B5563';
+      ctx.font = evalPdfFont_(600, 17);
+      ctx.fillText(view.label, fx, fy + fh + 2);
+    });
+    ctx.restore();
+  }
+
+  function evalPaintReport_(model) {
+    var theme = evalPdfTheme_(model.mode === 'face' ? 'face' : 'body');
+    var page = evalPdfNewCanvas_();
+    var ctx = page.ctx;
+    var M = EVAL_PDF_MARGIN;
+    var W = EVAL_PDF_W - M * 2;
+    var gap = 12;
+    var y = M;
+    var headerH = 128;
+    evalPdfCard_(ctx, M, y, W, headerH, { fill: theme.bg, bar: theme.main, r: 18, stroke: theme.main });
+    ctx.font = evalPdfFont_(700, 17);
+    var brandW = ctx.measureText(theme.brand).width + 22;
+    evalRoundRect_(ctx, M + 24, y + 16, brandW, 28, 14);
+    ctx.fillStyle = theme.dark;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(theme.brand, M + 35, y + 30);
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = theme.main;
+    ctx.font = evalPdfFont_(700, 34);
+    ctx.fillText(theme.title, M + 24, y + 54);
+    evalPdfChips_(ctx, M + 24, y + 96, M + W - 16, [
+      model.name || '회원',
+      model.when || '',
+      model.sessionLabel || '초회',
+      model.branch || ''
+    ], theme);
+    y += headerH + gap;
+
+    var summaryH = 84;
+    evalPdfCard_(ctx, M, y, W, summaryH, { fill: theme.bg, r: 16, stroke: theme.main });
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(700, 18);
+    ctx.textBaseline = 'top';
+    ctx.fillText('한눈에 보기', M + 20, y + 14);
+    var hist = evalSectionText_(model, /문진/);
+    var focus = evalPdfWrap_(ctx, hist, W - 40).filter(Boolean)[0] || '방문 목적을 함께 확인했습니다.';
+    var markN = (model.marks || []).length;
+    ctx.fillStyle = '#1F2937';
+    ctx.font = evalPdfFont_(500, 18);
+    var glance = evalScrubForbidden_(focus);
+    if (glance.length > 42) glance = glance.slice(0, 41) + '…';
+    ctx.fillText(glance, M + 20, y + 40);
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(600, 17);
+    ctx.textAlign = 'right';
+    ctx.fillText('표시 ' + markN + '곳', M + W - 20, y + 40);
+    ctx.textAlign = 'left';
+    y += summaryH + gap;
+
+    var guide = '';
+    var guideTitle = '';
+    if (model.audience !== 'instructor' && model.aiReport) {
+      guide = model.aiReport;
+      guideTitle = '05  회원 안내';
+    } else if (model.memo) {
+      guide = model.memo;
+      guideTitle = '05  추가 메모';
+    }
+    var guideH = guide ? 112 : 0;
+    var footerTop = EVAL_PDF_H - 112;
+    var sectionH = 156;
+    var sectionTop = y;
+    var diagramTop = sectionTop + sectionH * 2 + gap + gap;
+    var diagramH = footerTop - diagramTop - (guideH ? guideH + gap : 0);
+    if (diagramH < 220) {
+      sectionH = 132;
+      diagramTop = sectionTop + sectionH * 2 + gap + gap;
+      diagramH = footerTop - diagramTop - (guideH ? guideH + gap : 0);
+    }
+
+    var cards = [
+      { n: '01', title: '문진', sub: 'General', text: evalSectionText_(model, /문진/) },
+      { n: '02', title: '시진', sub: 'General', text: evalSectionText_(model, /시진/) },
+      { n: '03', title: '움직임', sub: 'General', text: evalSectionText_(model, /움직임/) },
+      { n: '04', title: '촉진', sub: 'Part', text: evalSectionText_(model, /촉진/) }
+    ];
+    var colW = (W - gap) / 2;
+    cards.forEach(function (card, i) {
+      var col = i % 2;
+      var row = Math.floor(i / 2);
+      var cx = M + col * (colW + gap);
+      var cy = sectionTop + row * (sectionH + gap);
+      evalPdfCard_(ctx, cx, cy, colW, sectionH, { r: 14 });
+      ctx.beginPath();
+      ctx.fillStyle = theme.dark;
+      ctx.arc(cx + 30, cy + 28, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = evalPdfFont_(700, 16);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(card.n, cx + 30, cy + 28);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(700, 22);
+      ctx.fillText(card.title, cx + 50, cy + 12);
+      ctx.fillStyle = theme.deep;
+      ctx.font = evalPdfFont_(600, 17);
+      ctx.fillText(card.sub, cx + 50, cy + 38);
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(500, 18);
+      var lines = evalPdfFitLines_(ctx, card.text || '기록 없음', colW - 36, 4);
+      lines.forEach(function (ln, li) {
+        ctx.fillText(ln, cx + 18, cy + 66 + li * 22);
+      });
+    });
+
+    evalPdfCard_(ctx, M, diagramTop, W, Math.max(180, diagramH), { r: 16 });
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(700, 18);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText('그림 표시', M + 18, diagramTop + 14);
+    evalPdfLegendMarks_(ctx, M + 130, diagramTop + 12);
+    var noteW = (model.marks || []).some(function (m) { return m && m.note; }) ? 250 : 0;
+    var figX = M + 14;
+    var figY = diagramTop + 48;
+    var figW = W - 28 - (noteW ? noteW + 8 : 0);
+    var figH = Math.max(120, diagramH - 62);
+    evalPdfPlaceFigs_(ctx, figX, figY, figW, figH, evalMarkViews_(model.mode === 'face' ? 'face' : 'body'), model.marks || []);
+    if (noteW) {
+      var ny = figY;
+      var num = 0;
+      (model.marks || []).forEach(function (m) {
+        if (!m) return;
+        num += 1;
+        if (!m.note) return;
+        if (ny > figY + figH - 24) return;
+        var kind = evalMarkKind_(m.kind);
+        var views = evalMarkViews_('face').concat(evalMarkViews_('body'));
+        var view = views.filter(function (v) { return v.id === m.view; })[0];
+        ctx.fillStyle = kind.color;
+        evalDrawMarkerShape_(ctx, kind.shape, M + W - noteW + 10, ny + 9, 7);
+        ctx.fill();
+        ctx.fillStyle = '#1F2937';
+        ctx.font = evalPdfFont_(500, 16);
+        ctx.textAlign = 'left';
+        var note = num + '  ' + ((view && view.label) || '') + ' · ' + kind.label + '  ' + evalScrubForbidden_(m.note);
+        ctx.fillText(note, M + W - noteW + 24, ny);
+        ny += 24;
+      });
+    }
+
+    if (guide) {
+      var gy = diagramTop + Math.max(180, diagramH) + gap;
+      evalPdfCard_(ctx, M, gy, W, guideH, { fill: theme.bg, r: 16, stroke: theme.main });
+      ctx.fillStyle = theme.deep;
+      ctx.font = evalPdfFont_(700, 18);
+      ctx.textAlign = 'left';
+      ctx.fillText(guideTitle, M + 18, gy + 14);
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(500, 18);
+      evalPdfFitLines_(ctx, guide, W - 36, 3).forEach(function (ln, i) {
+        ctx.fillText(ln, M + 18, gy + 42 + i * 22);
+      });
+    }
+    evalPdfFooter_(ctx, 1, 1);
+    return [page.canvas];
+  }
+
+  function evalPdfCheckRow_(ctx, x, y, maxW, items, box) {
+    box = box || 22;
+    var cx = x;
+    var cy = y;
+    var rowH = box + 12;
+    ctx.font = evalPdfFont_(500, 17);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#1F2937';
+    (items || []).forEach(function (label) {
+      var tw = ctx.measureText(label).width;
+      var need = box + 8 + tw + 14;
+      if (cx > x && cx + need > x + maxW) {
+        cx = x;
+        cy += rowH;
+      }
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.7;
+      ctx.strokeRect(cx + 0.5, cy + 0.5, box, box);
+      ctx.fillText(label, cx + box + 8, cy + box / 2 + 1);
+      cx += need;
+    });
+    ctx.textBaseline = 'top';
+    return cy + rowH;
+  }
+
+  function evalPdfGroupLabel_(ctx, x, y, text, theme) {
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(700, 17);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(text, x, y);
+    return y + 22;
+  }
+
+  function evalPaintBlank_(kind) {
+    var face = kind === 'face';
+    var theme = evalPdfTheme_(face ? 'face' : 'body');
+    var page = evalPdfNewCanvas_();
+    var ctx = page.ctx;
+    var M = EVAL_PDF_MARGIN;
+    var W = EVAL_PDF_W - M * 2;
+    var gap = 10;
+    var y = M;
+    evalRoundRect_(ctx, M, y, W, 52, 12);
+    ctx.fillStyle = theme.main;
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = evalPdfFont_(700, 26);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(theme.blank, M + 18, y + 26);
+    ctx.font = evalPdfFont_(600, 16);
+    ctx.textAlign = 'right';
+    ctx.fillText(theme.brand, M + W - 18, y + 26);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    y += 62;
+
+    evalPdfCard_(ctx, M, y, W, 72, { r: 12 });
+    var fields = [['이름', 0], ['날짜', 1], ['회차', 0], ['지점', 1]];
+    var colW = (W - 28) / 2;
+    fields.forEach(function (field, i) {
+      var col = i % 2;
+      var row = Math.floor(i / 2);
+      var fx = M + 16 + col * colW;
+      var fy = y + 14 + row * 30;
+      ctx.fillStyle = '#4B5563';
+      ctx.font = evalPdfFont_(600, 17);
+      ctx.fillText(field[0], fx, fy);
+      var lw = ctx.measureText(field[0]).width + 10;
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(fx + lw, fy + 18);
+      ctx.lineTo(fx + colW - 24, fy + 18);
+      ctx.stroke();
+    });
+    y += 82;
+
+    var footerTop = EVAL_PDF_H - 112;
+    var left = M;
+    var right = M + (W + gap) / 2;
+    var half = (W - gap) / 2;
+
+    function sectionHead(x, yy, n, title) {
+      ctx.beginPath();
+      ctx.fillStyle = theme.dark;
+      ctx.arc(x + 14, yy + 12, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = evalPdfFont_(700, 16);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(n, x + 14, yy + 12);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(700, 18);
+      ctx.fillText(title, x + 30, yy);
+      return yy + 28;
+    }
+
+    if (face) {
+      var colTop = y;
+      var ly = sectionHead(left, colTop, '01', '문진  ·  General');
+      ly = evalPdfGroupLabel_(ctx, left, ly, '방문 목적', theme);
+      ly = evalPdfCheckRow_(ctx, left, ly, half, ['얼굴 관리', '함께 볼 목적'], 22);
+      ly = evalPdfGroupLabel_(ctx, left, ly, '개선 우선', theme);
+      ly = evalPdfCheckRow_(ctx, left, ly, half, ['안면 비대칭', '얼굴 축소·붓기', '턱·목 라인', '전체 균형'], 22);
+      ly = evalPdfGroupLabel_(ctx, left, ly, '스마일 스크린', theme);
+      ly = evalPdfCheckRow_(ctx, left, ly, half, evalSmileOptions_(), 22);
+      ly = evalPdfGroupLabel_(ctx, left, ly, '동반', theme);
+      ly = evalPdfCheckRow_(ctx, left, ly, half, ['두통·어깨 결림', '턱·저작 불편', '특별히 없음'], 22);
+
+      var ry = sectionHead(right, colTop, '02', '시진  ·  General');
+      evalFaceInspectionGroups_().forEach(function (g) {
+        ry = evalPdfGroupLabel_(ctx, right, ry, g.group, theme);
+        if (g.sideChips) {
+          ctx.font = evalPdfFont_(500, 17);
+          ['Lt', 'Rt'].forEach(function (lab, i) {
+            var bx = right + half - 108 + i * 54;
+            ctx.strokeStyle = '#475569';
+            ctx.lineWidth = 1.6;
+            ctx.strokeRect(bx, ry - 20, 16, 16);
+            ctx.fillStyle = '#1F2937';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(lab, bx + 20, ry - 12);
+          });
+          ctx.textBaseline = 'top';
+        }
+        ry = evalPdfCheckRow_(ctx, right, ry, half, g.options, 22);
+      });
+      y = Math.max(ly, ry) + 8;
+      y = sectionHead(left, y, '03', '움직임  ·  General');
+      y = evalPdfGroupLabel_(ctx, left, y, '입 벌리기·다물기', theme);
+      y = evalPdfCheckRow_(ctx, left, y, W, evalFaceOpenOptions_(), 22);
+      y = evalPdfGroupLabel_(ctx, left, y, '씹기 · 호흡', theme);
+      y = evalPdfCheckRow_(ctx, left, y, W, ['한쪽으로 씹는 습관', 'Lt', 'Rt'].concat(evalFaceBreathOptions_()), 22);
+      y = sectionHead(left, y, '04', '촉진  ·  Part');
+      evalFacePalpationRegionGroups_().forEach(function (g) {
+        y = evalPdfGroupLabel_(ctx, left, y, g.group, theme);
+        y = evalPdfCheckRow_(ctx, left, y, W, g.options, 22);
+      });
+      y = evalPdfGroupLabel_(ctx, left, y, '촉진 소견', theme);
+      y = evalPdfCheckRow_(ctx, left, y, W, evalFacePalpationFindings_(), 22);
+    } else {
+      var top = y;
+      var by = sectionHead(left, top, '01', '문진  ·  General');
+      by = evalPdfGroupLabel_(ctx, left, by, '방문 목적', theme);
+      by = evalPdfCheckRow_(ctx, left, by, half, ['불편감', '유연성 향상', '자세·체형 관리', '기능·체력 향상', '얼굴 관리', '예방·셀프 케어'], 22);
+      by = evalPdfGroupLabel_(ctx, left, by, '생활 · 주의', theme);
+      by = evalPdfCheckRow_(ctx, left, by, half, ['거의 없음', '가끔', '주 2~3회', '꾸준히', '수술·부상', '임신'], 22);
+      by = evalPdfGroupLabel_(ctx, left, by, '불편감 문진 (OPQRST)', theme);
+      ctx.font = evalPdfFont_(500, 17);
+      ctx.fillStyle = '#4B5563';
+      ['부위', '시기', '악화', '완화', '느낌', '정도'].forEach(function (lab) {
+        ctx.fillText(lab, left, by);
+        var tw = ctx.measureText(lab).width + 8;
+        ctx.strokeStyle = '#475569';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(left + tw, by + 16);
+        ctx.lineTo(left + half - 8, by + 16);
+        ctx.stroke();
+        by += 26;
+      });
+
+      var sy = sectionHead(right, top, '02', '시진  ·  General');
+      evalBodyInspectionGroups_().forEach(function (g) {
+        sy = evalPdfGroupLabel_(ctx, right, sy, g.group, theme);
+        sy = evalPdfCheckRow_(ctx, right, sy, half, g.options, 22);
+      });
+      y = Math.max(by, sy) + 6;
+      y = sectionHead(left, y, '03', '움직임  ·  General');
+      var results = evalMoveResultOptions_();
+      var tableX = left;
+      var labelW = 168;
+      var cell = (W - labelW) / results.length;
+      ctx.font = evalPdfFont_(700, 16);
+      ctx.fillStyle = theme.deep;
+      results.forEach(function (res, i) {
+        ctx.fillText(res, tableX + labelW + i * cell, y);
+      });
+      y += 22;
+      ctx.strokeStyle = theme.main;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(tableX, y);
+      ctx.lineTo(tableX + W, y);
+      ctx.stroke();
+      y += 6;
+      evalBodyMoveChecks_().forEach(function (action) {
+        ctx.fillStyle = '#1F2937';
+        ctx.font = evalPdfFont_(500, 17);
+        ctx.fillText(action, tableX, y + 2);
+        results.forEach(function (_, i) {
+          ctx.strokeStyle = '#475569';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(tableX + labelW + i * cell, y, 18, 18);
+        });
+        y += 28;
+      });
+      y += 4;
+      y = sectionHead(left, y, '04', '촉진  ·  Part');
+      y = evalPdfCheckRow_(ctx, left, y, W, ['근 긴장', '관절 제한', '부종', '열감', '압통'], 22);
+    }
+
+    var memoH = 78;
+    var diagramH = Math.max(150, footerTop - y - memoH - 8);
+    evalPdfCard_(ctx, M, y, W, diagramH, { r: 14 });
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(700, 17);
+    ctx.fillText(face ? '정면 · 두개골' : '전신 앞·뒤', M + 14, y + 10);
+    evalPdfLegendBlank_(ctx, M + (face ? 160 : 140), y + 6);
+    evalPdfPlaceFigs_(ctx, M + 12, y + 36, W - 24, diagramH - 46, evalMarkViews_(face ? 'face' : 'body'), []);
+    y += diagramH + 8;
+    evalPdfCard_(ctx, M, y, W, Math.max(56, footerTop - y), { r: 12, fill: '#F9FAFB' });
+    ctx.fillStyle = theme.deep;
+    ctx.font = evalPdfFont_(700, 17);
+    ctx.fillText('메모', M + 14, y + 10);
+    var lineY = y + 36;
+    var limit = Math.min(y + Math.max(56, footerTop - y) - 14, footerTop - 8);
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 1.15;
+    while (lineY < limit) {
+      ctx.beginPath();
+      ctx.moveTo(M + 14, lineY);
+      ctx.lineTo(M + W - 14, lineY);
+      ctx.stroke();
+      lineY += 22;
+    }
+    evalPdfFooter_(ctx, 1, 1);
+    return [page.canvas];
+  }
+
+  function evalPaintCompare_(model) {
+    var theme = evalPdfTheme_(model.mode === 'face' ? 'face' : 'body');
+    var page = evalPdfNewCanvas_();
+    var ctx = page.ctx;
+    var M = EVAL_PDF_MARGIN;
+    var W = EVAL_PDF_W - M * 2;
+    evalPdfCard_(ctx, M, M, W, 96, { fill: theme.bg, bar: theme.main, r: 16, stroke: theme.main });
+    ctx.fillStyle = theme.main;
+    ctx.font = evalPdfFont_(700, 30);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(theme.title + '  비교', M + 22, M + 18);
+    evalPdfChips_(ctx, M + 22, M + 58, M + W - 12, [model.name || '회원', model.when || '', '초회 · 최근', model.branch || ''], theme);
+    var y = M + 112;
+    ctx.fillStyle = '#4B5563';
+    ctx.font = evalPdfFont_(500, 18);
+    ctx.fillText('변화는 관찰만 적습니다. 단정하지 않습니다.', M, y);
+    y += 28;
+    (model.compareRows || []).forEach(function (row) {
+      if (y > EVAL_PDF_H - 220) return;
+      evalPdfCard_(ctx, M, y, W, 92, { r: 12 });
+      ctx.fillStyle = theme.deep;
+      ctx.font = evalPdfFont_(700, 17);
+      ctx.fillText(evalScrubForbidden_(row.label || '') + '   ' + (row.change || ''), M + 14, y + 10);
+      ctx.fillStyle = '#1F2937';
+      ctx.font = evalPdfFont_(500, 17);
+      ctx.fillText('초회  ' + evalScrubForbidden_(String(row.before || '—').split('\n')[0]), M + 14, y + 36);
+      ctx.fillText('최근  ' + evalScrubForbidden_(String(row.after || '—').split('\n')[0]), M + 14, y + 60);
+      y += 102;
+    });
+    if (model.mode) {
+      var h = Math.max(160, EVAL_PDF_H - 120 - y);
+      if (h > 180) {
+        evalPdfCard_(ctx, M, y, W, h, { r: 14 });
+        ctx.fillStyle = theme.deep;
+        ctx.font = evalPdfFont_(700, 17);
+        ctx.fillText('초회 · 최근 그림', M + 14, y + 10);
+        var half = (W - 36) / 2;
+        evalPdfPlaceFigs_(ctx, M + 12, y + 36, half, h - 48, evalMarkViews_(model.mode), model.beforeMarks || []);
+        evalPdfPlaceFigs_(ctx, M + 24 + half, y + 36, half, h - 48, evalMarkViews_(model.mode), model.afterMarks || []);
+      }
+    }
+    evalPdfFooter_(ctx, 1, 1);
+    return [page.canvas];
   }
 
   function evalBuildBlankCanvases_(kind) {
-    var face = kind === 'face';
-    var model = {
-      audience: 'blank',
-      mode: face ? 'face' : 'body',
-      title: face ? '얼굴 평가 기록 (빈 양식)' : '움직임·자세 평가 기록 (빈 양식)',
-      brand: face ? '리얼페이스' : '리얼무브먼트',
-      when: '날짜 ______',
-      sessionLabel: '회차 ______',
-      branch: '지점 ______',
-      name: '이름 ______'
-    };
-    var pager = evalPdfPager_(model);
-    if (face) {
-      pager.textBlock('General (전반)  ① 문진', [
-        '방문 목적  □ 얼굴 관리  □ 함께 볼 목적 ______',
-        '개선 우선  □ 안면 비대칭  □ 얼굴 축소·붓기  □ 턱·목 라인  □ 전체 균형',
-        '스마일 스크린 (10단계 운동 기준)',
-        evalBlankChecks_(evalSmileOptions_().map(function (s) { return { group: '', options: [s] }; })),
-        '동반  □ 두통·어깨 결림  □ 턱·저작 불편  □ 특별히 없음',
-        '그 외 사항 ________________________________'
-      ].join('\n'));
-      pager.textBlock('② 시진', evalBlankChecks_(evalFaceInspectionGroups_()));
-      pager.textBlock('③ 움직임', [
-        '스마일 스크린은 문진과 같은 기록입니다.',
-        '입 벌리기·다물기  ' + evalBlankChecks_([{ group: '', options: evalFaceOpenOptions_() }]),
-        '씹기  □ 한쪽으로 씹는 습관    □ Lt  □ Rt',
-        '호흡  ' + evalBlankChecks_([{ group: '', options: evalFaceBreathOptions_() }])
-      ].join('\n'));
-      pager.textBlock('Part (부위)  ④ 촉진', evalBlankChecks_(evalFacePalpationRegionGroups_()) + '\n소견  ' + evalBlankChecks_([{ group: '', options: evalFacePalpationFindings_() }]));
-      var faceViews = evalMarkViews_('face');
-      pager.figures('정면', faceViews.filter(function (v) { return v.id === 'faceFront'; }), [], 210, 190);
-      pager.figures('두개골', faceViews.filter(function (v) { return v.id !== 'faceFront'; }), [], 230, 145);
-      pager.textBlock('메모', '________________________________\n________________________________');
-    } else {
-      pager.textBlock('General (전반)  ① 문진', [
-        '방문 목적  □ 불편함  □ 유연성 향상  □ 자세·체형 관리  □ 기능·체력 향상  □ 얼굴 관리  □ 예방·셀프 케어',
-        '유연성  불편 부위 ______    불편 시기 ______',
-        '자세  먼저 볼 부위 ______    생활 패턴 ______',
-        '기능  목표 동작 ______    활동 수준 ______',
-        '예방  관리 이유  □ 불편함 재발 걱정  □ 병원 확인 후 관리  □ 예방·습관 만들기  □ 스스로 관리 배우기',
-        '생활  운동 경험 ______    운동 시 주의 ______    하고 싶은 움직임 ______',
-        '불편함 문진 (OPQRST)  부위 ______  시기 ______  악화 ______  완화 ______',
-        '느낌 ______  범위 ______  정도 ______  시간 ______',
-        '그 외 사항 ________________________________'
-      ].join('\n'));
-      pager.textBlock('② 시진', evalBlankChecks_(evalBodyInspectionGroups_()));
-      pager.textBlock('③ 움직임  확인한 동작', evalBodyMoveChecks_().map(function (a) {
-        return a + '  □ 편함  □ 뻣뻣함  □ 불편함  □ 좌우 차이';
-      }).join('\n') + '\n문제 포인트 ______\n문제 동작 ______');
-      pager.textBlock('Part (부위)  ④ 촉진', '부위 ______\n소견  □ 근막 점착  □ 근 긴장  □ 관절 제한  □ 부종  □ 열감');
-      pager.figures('전신 앞·뒤', evalMarkViews_('body'), [], 240, 300);
-      pager.textBlock('메모', '________________________________\n________________________________');
-    }
-    return pager.finish();
+    return evalPaintBlank_(kind === 'face' ? 'face' : 'body');
   }
 
   function evalBuildRecordCanvases_(model) {
     model = model || {};
-    var pager = evalPdfPager_(model);
-    if (model.compare) {
-      pager.line('초회와 최근 재평가를 나란히 둔 기록입니다. 변화는 관찰 표현만 적습니다.', 18, '#475569');
-      if (model.smileCount) {
-        pager.line('스마일 스크린 항목 수    초회 ' + model.smileCount.before + '    최근 ' + model.smileCount.after, 18, '#0f172a');
-      }
-      (model.compareRows || []).forEach(function (row) {
-        pager.textBlock(row.label + '  ·  ' + (row.change || ''), '초회\n' + (row.before || '—') + '\n\n최근\n' + (row.after || '—'));
-      });
-      if (model.visitFlow) pager.textBlock('회차 불편 부위', model.visitFlow);
-      var views = evalMarkViews_(model.mode);
-      if ((model.beforeMarks && model.beforeMarks.length) || (model.afterMarks && model.afterMarks.length)) {
-        pager.figures('초회 그림', views, model.beforeMarks || [], model.mode === 'face' ? 200 : 220, model.mode === 'face' ? 150 : 260);
-        pager.figures('최근 그림', views, model.afterMarks || [], model.mode === 'face' ? 200 : 220, model.mode === 'face' ? 150 : 260);
-      }
-    } else {
-      (model.sections || []).forEach(function (sec) {
-        if (sec && sec.text) pager.textBlock((sec.tier ? sec.tier + '  ' : '') + sec.title, sec.text);
-      });
-      var views2 = evalMarkViews_(model.mode);
-      if (model.marks && model.marks.length) {
-        pager.figures(model.mode === 'face' ? '얼굴 · 두개골' : '전신 앞·뒤', views2, model.marks, model.mode === 'face' ? 210 : 240, model.mode === 'face' ? 160 : 280);
-      }
-      if (model.audience === 'instructor') {
-        if (model.memo) pager.textBlock('추가 메모', model.memo);
-        if (model.recommendation) pager.textBlock('프로그램 추천', model.recommendation);
-      }
-    }
-    if (model.audience === 'member' && model.aiReport) {
-      pager.textBlock('회원 안내', model.aiReport);
-    }
-    return pager.finish();
+    if (model.audience === 'blank' || model.blank) return evalPaintBlank_(model.mode === 'face' ? 'face' : 'body');
+    if (model.compare) return evalPaintCompare_(model);
+    return evalPaintReport_(model);
   }
+
 
   function evalPdfFileName_(model) {
     var d = new Date();

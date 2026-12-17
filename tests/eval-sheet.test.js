@@ -43,6 +43,18 @@ assert.deepStrictEqual(sheet.evalMoveResultOptions_(), ['편함', '뻣뻣함', '
 assert.strictEqual(sheet.evalSmileOptions_().length, 7);
 assert.deepStrictEqual(sheet.evalMarkViews_('face').map(function (v) { return v.id; }), ['faceFront', 'ant', 'post', 'latL', 'latR']);
 assert.deepStrictEqual(sheet.evalMarkViews_('body').map(function (v) { return v.id; }), ['bodyFront', 'bodyBack']);
+var markKinds = sheet.evalMarkKinds_();
+assert.deepStrictEqual(markKinds.map(function (k) { return k.id + ':' + k.shape + ':' + k.color; }), [
+  'inspect:circle:#2563EB',
+  'tension:square:#B45309',
+  'tender:triangle:#B91C1C'
+]);
+var pdfSrc = fs.readFileSync(path.join(__dirname, '..', 'eval-sheet.js'), 'utf8')
+  .replace(/\/\* forbidden-scan:off \*\/[\s\S]*?\/\* forbidden-scan:on \*\//, '');
+assert.strictEqual(/통증|치료|진료|완치|경락|페이스리프트|더웰니스|교정/.test(pdfSrc), false, 'PDF 문구에 금지어가 있습니다');
+assert.ok(pdfSrc.indexOf('불편감 문진 (OPQRST)') >= 0);
+assert.ok(pdfSrc.indexOf('하다가 불편하면 바로 멈추세요.') >= 0);
+assert.ok(pdfSrc.indexOf('#129F74') >= 0 && pdfSrc.indexOf('#E1671F') >= 0);
 ['face-grid.png', 'skull-ant.png', 'skull-post.png', 'skull-lat-l.png', 'skull-lat-r.png', 'body-front.png', 'body-back.png'].forEach(function (name) {
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'eval-diagrams', name)), name);
 });
