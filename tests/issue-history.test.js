@@ -270,7 +270,7 @@ async function queuedWhileMissing() {
 
   const receipt = fs.readFileSync(path.join(root, '영수증.html'), 'utf8');
   assert.ok(receipt.indexOf('issue-history.js?v=2') !== -1);
-  assert.ok(receipt.indexOf('sms-history.js?v=4') !== -1);
+  assert.ok(receipt.indexOf('sms-history.js?v=5') !== -1);
   assert.ok(receipt.indexOf('id="btnSaveHistory"') !== -1);
   assert.ok(receipt.indexOf('id="receiptIssueHistoryBody"') !== -1);
   assert.ok(receipt.indexOf('id="certIssueHistoryBody"') !== -1);

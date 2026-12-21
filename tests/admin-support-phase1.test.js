@@ -342,7 +342,7 @@ function bootSms(opts) {
   assert.ok(index.indexOf('href="영수증.html"') !== -1);
   assert.ok(index.indexOf('memberSmsCourse_') !== -1);
   assert.ok(index.indexOf("course: ''") === -1);
-  assert.ok(index.indexOf('sms-history.js?v=4') !== -1);
+  assert.ok(index.indexOf('sms-history.js?v=5') !== -1);
 
   const deletedSql = fs.readFileSync(path.join(root, 'supabase/issue-history-deleted-at.sql'), 'utf8');
   assert.ok(deletedSql.indexOf('add column if not exists deleted_at timestamptz') !== -1);

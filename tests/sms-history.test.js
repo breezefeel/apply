@@ -194,7 +194,7 @@ async function queuedWhileMissing() {
   assert.ok(offline.html().indexOf('기다리는 기록 1건') !== -1);
 
   const receipt = fs.readFileSync(path.join(root, '영수증.html'), 'utf8');
-  assert.ok(receipt.indexOf('sms-history.js?v=4') !== -1);
+  assert.ok(receipt.indexOf('sms-history.js?v=5') !== -1);
   assert.ok(receipt.indexOf('catch (eHist)') !== -1);
   const sql = fs.readFileSync(path.join(root, 'sms-history.sql'), 'utf8');
   assert.ok(sql.indexOf('create table if not exists public.sms_history') !== -1);

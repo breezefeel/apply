@@ -11,6 +11,7 @@
   var boxId = '';
   var courseOf = function () { return ''; };
   var onReuse = null;
+  var onRetryFailed = null;
   var filter = 'all';
   var query = '';
   var period = 'all';
@@ -488,12 +489,16 @@
                 var kind = r.audience === 'member' ? '회원' : '수강생';
                 var where = courseText(r.course);
                 var meta = [whenText(r.sent_at), kind, where, r.label, r.channel === 'alimtalk' ? '알림톡' : '문자', '이 기기'].filter(Boolean).join(' · ');
+                var failLocal = (r.failed || []).length;
                 return '<article class="sms-history-item" data-sms-id="' + esc(r.id) + '">' +
                   '<button type="button" class="sms-history-sum" data-sms-open="' + esc(r.id) + '">' +
                     '<b>' + esc(peopleLine(r)) + '</b>' +
-                    '<small>' + esc(meta) + '</small>' +
+                    '<small>' + esc(meta) + (failLocal ? ' · 실패 ' + failLocal + '명' : '') + '</small>' +
                   '</button>' +
                   workBadgeHtml(r) +
+                  (failLocal
+                    ? '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-retry="' + esc(r.id) + '">실패 인원 재발송</button></div>'
+                    : '') +
                 '</article>';
               }).join('')
             : '');
@@ -540,8 +545,12 @@
           workBadgeHtml(r) +
           (open
             ? '<pre class="sms-history-body">' + esc(r.body) + '</pre>' +
-              '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-reuse="' + esc(r.id) + '">이 내용으로 다시 쓰기</button></div>'
-            : '') +
+              '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-reuse="' + esc(r.id) + '">이 내용으로 다시 쓰기</button>' +
+              (failN ? '<button type="button" class="btn btn-ghost" data-sms-retry="' + esc(r.id) + '">실패 인원 재발송</button>' : '') +
+              '</div>'
+            : (failN
+              ? '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-retry="' + esc(r.id) + '">실패 인원 재발송</button></div>'
+              : '')) +
         '</article>';
       }).join('') + more;
     }).catch(function (err) {
@@ -579,6 +588,7 @@
     opts = opts || {};
     if (typeof opts.course === 'function') courseOf = opts.course;
     if (typeof opts.onReuse === 'function') onReuse = opts.onReuse;
+    if (typeof opts.onRetryFailed === 'function') onRetryFailed = opts.onRetryFailed;
     var root = document.getElementById('smsHistory');
     if (root && !root._smsBound) {
       root._smsBound = true;
@@ -605,6 +615,13 @@
           var row = findRow(reuse.getAttribute('data-sms-reuse'));
           if (row && typeof onReuse === 'function') onReuse(row);
           else if (row && window.SmsHistoryApp && window.SmsHistoryApp.reuse) window.SmsHistoryApp.reuse(row);
+          return;
+        }
+        var retry = e.target.closest('[data-sms-retry]');
+        if (retry) {
+          var failedRow = findRow(retry.getAttribute('data-sms-retry'));
+          if (failedRow && typeof onRetryFailed === 'function') onRetryFailed(failedRow);
+          else if (failedRow && window.SmsHistoryApp && window.SmsHistoryApp.retryFailed) window.SmsHistoryApp.retryFailed(failedRow);
           return;
         }
         var open = e.target.closest('[data-sms-open]');

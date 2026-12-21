@@ -383,7 +383,7 @@ function bootSms() {
   assert.ok(receipt.indexOf("hours: '48 hours'") !== -1);
   assert.ok(receipt.indexOf('<title>관리지원</title>') !== -1);
   assert.ok(receipt.indexOf('프로필') !== -1);
-  assert.ok(receipt.indexOf('sms-history.js?v=4') !== -1);
+  assert.ok(receipt.indexOf('sms-history.js?v=5') !== -1);
   assert.ok(receipt.indexOf('issue-history.js?v=2') !== -1);
   const sql = fs.readFileSync(path.join(root, 'supabase/ops-track.sql'), 'utf8');
   assert.ok(sql.indexOf('add column if not exists actor') !== -1);

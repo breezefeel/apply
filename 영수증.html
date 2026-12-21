@@ -1496,6 +1496,16 @@
     body.printing-payslip #payslipPrintSheet .payslip-hello {
       background: transparent; border: 1px solid #ccc;
     }
+    .mobile-dock { display: none !important; }
+    body.printing-tax > *:not(#taxBundlePreview) { display: none !important; }
+    body.printing-tax #taxBundlePreview {
+      display: block !important;
+      position: static;
+      background: #fff;
+      padding: 0;
+    }
+    body.printing-tax .tax-bundle-card { width: auto; padding: 12mm; border-radius: 0; }
+    body.printing-tax .tax-bundle-actions { display: none !important; }
   }
 
   .plan-tools { margin-bottom: 12px; }
@@ -2572,6 +2582,87 @@
   .price-drift { margin: 8px 0 12px; padding: 10px 12px; border-radius: 12px; background: #fff4d6; border: 1px solid #f0c36a; color: #7a4b00; font-size: 13px; font-weight: 700; }
   .price-drift ul { margin: 6px 0 0; padding-left: 18px; }
   .asset-version-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding: 8px; border: 1px solid #e2ddd3; border-radius: 10px; background: #fff; }
+  .unbooked-week { margin: 10px 0 12px; padding: 12px; border: 1px solid #e2ddd3; border-radius: 14px; background: #fff; }
+  .unbooked-week[hidden] { display: none; }
+  .unbooked-week-hd { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+  .unbooked-week-hd b { font-size: 14px; }
+  .unbooked-week-hd small, .unbooked-week-note { color: var(--mute); font-size: 12px; font-weight: 650; line-height: 1.45; }
+  .unbooked-week-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .unbooked-week-card { border-radius: 12px; padding: 10px 8px; background: #f4f1ea; min-width: 0; }
+  .unbooked-week-card b { display: block; font-size: 11px; color: var(--mute); }
+  .unbooked-week-card strong { display: block; font-size: 22px; margin: 2px 0; }
+  .unbooked-week-card span { display: block; font-size: 12px; font-weight: 700; line-height: 1.4; word-break: keep-all; }
+  .unbooked-week-card.is-new { background: #fff4d6; }
+  .unbooked-week-card.is-done { background: #e5f6ea; }
+  .unbooked-week-card.is-keep { background: #eef3fb; }
+  .unbooked-week-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .unbooked-week-actions .btn { height: 38px; font-size: 13px; }
+  .sms-reserve { margin-top: 12px; padding: 10px 12px; border: 1px solid #e2ddd3; border-radius: 12px; background: #fff; }
+  .sms-reserve label { display: block; font-size: 12px; font-weight: 800; color: var(--mute); margin-bottom: 6px; }
+  .sms-reserve input { width: 100%; border: 1px solid #e2ddd3; border-radius: 10px; padding: 9px 11px; font: inherit; color: var(--ink); background: #faf9f6; }
+  .sms-reserve-note { margin-top: 8px; font-size: 12.5px; font-weight: 700; line-height: 1.45; color: var(--ink); }
+  .sms-reserve-note.is-warn { color: #9a3412; }
+  .tax-bundle { position: fixed; inset: 0; z-index: 80; background: rgba(18, 20, 26, .45); display: flex; align-items: flex-start; justify-content: center; padding: 16px; overflow: auto; }
+  body:has(#taxBundlePreview:not([hidden])) .mobile-dock { visibility: hidden; }
+  .tax-bundle[hidden] { display: none; }
+  .tax-bundle-card { width: min(210mm, 100%); background: #fff; border-radius: 12px; padding: 12px; }
+  .tax-bundle-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #taxBundleSheet { background: #fff; color: #111; font-size: 13px; line-height: 1.45; }
+  #taxBundleSheet h1 { font-size: 20px; margin: 0 0 4px; }
+  #taxBundleSheet h2 { font-size: 15px; margin: 14px 0 6px; }
+  #taxBundleSheet .sub { color: #555; margin: 0 0 10px; }
+  #taxBundleSheet table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+  #taxBundleSheet th, #taxBundleSheet td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; }
+  #taxBundleSheet th { background: #f6f6f6; }
+  .mobile-dock { display: none; }
+  @media (max-width: 720px) {
+    .app { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+    .nav-level-app { display: none; }
+    .head { align-items: flex-start; }
+    .head-branch { width: 100%; align-items: stretch; }
+    .head-branch .chip-row { justify-content: flex-start; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .head-branch .chips, #offerNav.app-tabs, .work-log-chips, .sms-history-tools, .issue-history-tools {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      justify-content: flex-start;
+    }
+    #offerNav.app-tabs { display: flex; }
+    .unbooked-week-grid { grid-template-columns: 1fr; }
+    .issue-history-item, .sms-history-item {
+      border-radius: 16px;
+      box-shadow: 0 1px 0 rgba(11, 32, 72, .04);
+      margin-top: 8px;
+      padding-bottom: 4px;
+    }
+    .issue-history-sum, .sms-history-sum { padding: 12px 12px 8px; }
+    .mobile-dock {
+      display: flex;
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 45;
+      gap: 2px;
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+      background: #fffefb;
+      border-top: 1px solid #e2ddd3;
+    }
+    .mobile-dock button {
+      flex: 1 1 0;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--mute);
+      font-size: 11px;
+      font-weight: 800;
+      line-height: 1.2;
+      padding: 8px 2px;
+      border-radius: 10px;
+    }
+    .mobile-dock button.active { background: var(--ink); color: #fff; }
+    body.academy-mode .mobile-dock [data-dock="unbooked"] { display: none; }
+    body.mode-receipt .receipt-dock { bottom: calc(58px + env(safe-area-inset-bottom)); }
+    body.mode-receipt .app { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  }
   .asset-version-item small { color: var(--mute); font-weight: 700; }
   .asset-version-save, .link-add-row, .link-board-tools, .link-edit-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .link-add-row input, .link-lead-edit input, .asset-version-save input { flex: 1 1 120px; height: 34px; border: 1px solid #e2ddd3; border-radius: 8px; padding: 0 8px; }
@@ -2697,6 +2788,15 @@
         <div id="smsOptoutRow" hidden>
           <label class="cert-note" for="smsOptout" style="display:block;margin-top:10px">무료수신거부 번호 · 광고 문자 끝의 #{수신거부번호}에 들어갑니다 (이 기기에만 저장)</label>
           <input class="sms-optout" id="smsOptout" type="text" inputmode="tel" placeholder="080-000-0000" autocomplete="off">
+        </div>
+        <div class="sms-reserve" id="smsReserveBox">
+          <label for="smsReserveAt">예약 발송 시각 (KST)</label>
+          <input id="smsReserveAt" type="datetime-local">
+          <p class="sms-reserve-note" id="smsReserveNote">비워 두면 보내기를 누른 뒤 바로 발송합니다. 예약 시각을 적으면 이 화면은 보내지 않고 예약 정보만 복사합니다.</p>
+          <div class="cert-actions">
+            <button type="button" class="btn btn-ghost" id="btnSmsReserveFix">다음 허용 시각으로</button>
+            <button type="button" class="btn btn-ghost" id="btnSmsReserveCopy">예약 정보 복사</button>
+          </div>
         </div>
         <div class="cert-actions">
           <button type="button" class="btn btn-ghost" id="btnSmsCopy">복사</button>
@@ -2902,6 +3002,7 @@
           </button>
         </div>
         <p class="unbooked-summary" id="unbookedSummary">남은 횟수가 있는 회원의 예약과 비교합니다.</p>
+        <div id="unbookedWeek" class="unbooked-week" hidden></div>
         <div id="unbookedBody"><p class="unbooked-wait">탭을 열면 확인을 시작합니다.</p></div>
       </section>
     </div>
@@ -3690,6 +3791,15 @@
           </div>
         </section>
 
+        <section class="card no-print" id="docTaxBundleCard">
+          <div class="card-title">4. 신고 자료 한 장</div>
+          <p class="hint">원천세·간이지급명세서·위택스 요약만 한 장으로 모읍니다. 주민등록번호와 계좌번호는 넣지 않습니다.</p>
+          <div class="chat-actions">
+            <button type="button" class="btn btn-print" id="btnTaxBundlePreview">인쇄/PDF 미리보기</button>
+            <button type="button" class="btn btn-ghost" id="btnTaxBundleCsv">CSV 내보내기</button>
+          </div>
+        </section>
+
         <section class="card">
           <div class="card-title">참고</div>
           <div class="doc-note" id="docNotes"></div>
@@ -3702,6 +3812,27 @@
   </div>
 
   <div class="copy-toast" id="copyToast">복사됨</div>
+
+  <nav class="mobile-dock no-print" id="mobileDock" aria-label="화면 이동">
+    <button type="button" data-dock="consult" class="active">상담</button>
+    <button type="button" data-dock="unbooked" id="dockUnbooked">미예약</button>
+    <button type="button" data-dock="plan">자료</button>
+    <button type="button" data-dock="receipt">영수증</button>
+    <button type="button" data-dock="log">기록</button>
+    <button type="button" data-dock="links">링크</button>
+    <button type="button" data-dock="docs">세금</button>
+  </nav>
+
+  <div class="tax-bundle no-print" id="taxBundlePreview" hidden>
+    <div class="tax-bundle-card">
+      <div class="tax-bundle-actions">
+        <button type="button" class="btn btn-print" id="btnTaxBundlePrint">인쇄 / PDF</button>
+        <button type="button" class="btn btn-ghost" id="btnTaxBundleCsv2">CSV</button>
+        <button type="button" class="btn btn-ghost" id="btnTaxBundleClose">닫기</button>
+      </div>
+      <article id="taxBundleSheet"></article>
+    </div>
+  </div>
 
   <div class="pin-overlay no-print" id="docsPinOverlay" hidden>
     <div class="pin-card" role="dialog" aria-modal="true" aria-labelledby="docsPinTitle">
@@ -3769,9 +3900,10 @@
   <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
 <div class="payroll-conflict no-print" id="payrollConflict" hidden></div>
-<script src="sms-history.js?v=4"></script>
+<script src="sms-history.js?v=5"></script>
 <script src="issue-history.js?v=2"></script>
 <script src="ops-track.js?v=1"></script>
+<script src="admin-phase3.js?v=1"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script src="eval-sheet.js?v=3"></script>
 <script>
@@ -7871,6 +8003,44 @@
     var h = parseInt(new Date().toLocaleString('en-US', { timeZone: 'Asia/Seoul', hour: 'numeric', hour12: false }), 10);
     return h >= 21 || h < 8;
   }
+  function smsReserveAt_() {
+    if (!window.AdminPhase3) return null;
+    return AdminPhase3.parseDatetimeLocal($('smsReserveAt') && $('smsReserveAt').value);
+  }
+  function paintSmsReserve_() {
+    var note = $('smsReserveNote');
+    if (!note || !window.AdminPhase3) return;
+    var at = smsReserveAt_();
+    var nowQuiet = AdminPhase3.isQuietHour(new Date());
+    if (!at) {
+      note.classList.toggle('is-warn', nowQuiet);
+      note.textContent = nowQuiet
+        ? '지금은 야간 시간대(21:00~08:00 KST)입니다. 다음 허용 시각은 ' + AdminPhase3.formatKst(AdminPhase3.nextAllowedKst(new Date())) + '입니다. 비워 두면 보내기를 누른 뒤 바로 발송합니다.'
+        : '비워 두면 보내기를 누른 뒤 바로 발송합니다. 예약 시각을 적으면 이 화면은 보내지 않고 예약 정보만 복사합니다.';
+      return;
+    }
+    if (AdminPhase3.isQuietHour(at)) {
+      note.classList.add('is-warn');
+      note.textContent = '고른 시각은 야간 시간대(21:00~08:00 KST)입니다. 다음 허용 시각은 ' + AdminPhase3.formatKst(AdminPhase3.nextAllowedKst(at)) + '입니다. 지금은 보내지 않습니다.';
+      return;
+    }
+    note.classList.remove('is-warn');
+    note.textContent = '예약 시각 ' + AdminPhase3.formatKst(at) + '입니다. 이 화면의 발송은 즉시 전송만 연결되어 있어, 보내기를 눌러도 문자는 나가지 않고 예약 정보를 복사합니다.';
+  }
+  function smsReserveCopy_() {
+    if (!window.AdminPhase3) return;
+    var at = smsReserveAt_() || AdminPhase3.nextAllowedKst(new Date());
+    var targets = collectSmsTargets();
+    var raw = ($('smsText') && $('smsText').value || '').trim();
+    var payload = AdminPhase3.reservePayload({
+      text: raw,
+      phones: targets.map(function (t) { return t.phone; }),
+      course: consultBranch,
+      reserveAt: at
+    });
+    copyText(payload.text);
+    setSmsStatus('예약 정보를 복사했습니다. 솔라피에서 그 시각으로 보내 주세요. 이 화면에서는 발송하지 않았습니다.');
+  }
   function sendSmsNow() {
     if (smsSending) return;
     var raw = ($('smsText') && $('smsText').value || '').trim();
@@ -7901,6 +8071,17 @@
       return { target: t, text: base.replace(/#\{이름\}/g, t.name) };
     });
     if (items.some(function (it) { return it.text.length > 1000; })) { setSmsStatus('문자가 너무 깁니다. 1000자 안으로 줄여 주세요.'); return; }
+    var reserveAt = smsReserveAt_();
+    if (reserveAt && window.AdminPhase3) {
+      if (AdminPhase3.isQuietHour(reserveAt)) {
+        paintSmsReserve_();
+        setSmsStatus('야간 시간대(21:00~08:00 KST)에는 예약하지 않습니다. 다음 허용 시각으로 맞춘 뒤 다시 확인하세요.');
+        return;
+      }
+      if (!window.confirm('예약 시각 ' + AdminPhase3.formatKst(reserveAt) + '입니다.\n이 화면은 즉시 발송만 연결되어 있어 지금은 보내지 않습니다.\n예약 정보를 복사할까요?')) return;
+      smsReserveCopy_();
+      return;
+    }
     var who = items.slice(0, 5).map(function (it) {
       return (it.target.name || '이름 없음') + '(' + it.target.phone.slice(-4) + ')';
     }).join(', ') + (items.length > 5 ? ' 외 ' + (items.length - 5) + '명' : '');
@@ -7989,14 +8170,46 @@
     setSmsStatus('보낸 기록의 내용을 불러왔습니다. 확인한 뒤 보내 주세요.');
     if (ta) ta.focus();
   }
+  function retryFailedSms_(row) {
+    var people = window.AdminPhase3 ? AdminPhase3.failedPeople(row) : [];
+    if (!people.length) {
+      setSmsStatus('다시 보낼 실패 인원을 찾지 못했습니다.');
+      return;
+    }
+    var ta = $('smsText');
+    if (ta && row && row.body) {
+      ta.value = row.body;
+      smsEdits[smsEditKey(smsCurrentId())] = ta.value;
+      saveSmsEdits_();
+      paintSmsCount();
+    }
+    var extra = $('smsExtra');
+    if (extra) {
+      extra.value = people.map(function (p) {
+        return ((p.name || '') + ' ' + formatSmsPhone(p.phone)).trim();
+      }).join('\n');
+    }
+    smsPeople = [];
+    smsChecked = {};
+    paintSmsPeople();
+    setSmsStatus('실패 인원 ' + people.length + '명을 불러왔습니다. 확인한 뒤 보내 주세요.');
+    var panel = $('smsPanel');
+    if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (ta) ta.focus();
+  }
   function bindSms() {
     if (smsBound || !$('smsPanel')) return;
     smsBound = true;
     if (window.SmsHistory) SmsHistory.mount('smsHistory', {
       course: function () { return consultBranch; },
-      onReuse: reuseSmsHistory_
+      onReuse: reuseSmsHistory_,
+      onRetryFailed: retryFailedSms_
     });
+    window.SmsHistoryApp = window.SmsHistoryApp || {};
+    window.SmsHistoryApp.retryFailed = retryFailedSms_;
+    paintSmsReserve_();
     $('smsPanel').addEventListener('input', function (e) {
+      if (e.target.id === 'smsReserveAt') paintSmsReserve_();
       if (e.target.id === 'smsText') {
         smsEdits[smsEditKey(smsCurrentId())] = e.target.value;
         saveSmsEdits_();
@@ -8051,6 +8264,19 @@
         var allOn = smsPeople.length && smsPeople.every(function (p) { return smsChecked[p.phone]; });
         smsPeople.forEach(function (p) { smsChecked[p.phone] = !allOn; });
         paintSmsPeople();
+      }
+      if (e.target.closest('#btnSmsReserveFix')) {
+        if (!window.AdminPhase3) return;
+        var at = smsReserveAt_() || new Date();
+        var next = AdminPhase3.nextAllowedKst(at);
+        if ($('smsReserveAt')) $('smsReserveAt').value = AdminPhase3.toDatetimeLocal(next);
+        paintSmsReserve_();
+        setSmsStatus('예약 시각을 ' + AdminPhase3.formatKst(next) + '로 맞췄습니다. 보내기는 확인한 뒤에만 진행됩니다.');
+        return;
+      }
+      if (e.target.closest('#btnSmsReserveCopy')) {
+        smsReserveCopy_();
+        return;
       }
       if (e.target.closest('#btnSmsSend')) sendSmsNow();
     });
@@ -10501,6 +10727,8 @@
       btn.textContent = '—';
       btn.dataset.copy = '';
     }
+    if ($('taxBundlePreview')) $('taxBundlePreview').hidden = true;
+    if ($('taxBundleSheet')) $('taxBundleSheet').innerHTML = '';
     ['docsPrintSheet', 'docSimpleFill', 'docWithholdFill', 'docWetaxFill', 'docCaseReport'].forEach(function (id) {
       var el = $(id);
       if (el) el.innerHTML = '';
@@ -10696,10 +10924,19 @@
   function renderUnbookedList_(data) {
     unbookedRows = (data && data.rows) || [];
     unbookedInstFilter = '';
-    if (window.SmsHistory && SmsHistory.refresh) {
-      SmsHistory.refresh().then(function () { paintUnbookedRows_(); }, function () { paintUnbookedRows_(); });
-    } else {
+    function afterPaint() {
       paintUnbookedRows_();
+      if (!window.AdminPhase3) return;
+      AdminPhase3.captureWeeks(unbookedRows).then(function () {
+        AdminPhase3.paintWeek(consultBranch, unbookedRows, unbookedInstFilter);
+      }, function () {
+        AdminPhase3.paintWeek(consultBranch, unbookedRows, unbookedInstFilter);
+      });
+    }
+    if (window.SmsHistory && SmsHistory.refresh) {
+      SmsHistory.refresh().then(afterPaint, afterPaint);
+    } else {
+      afterPaint();
     }
   }
   function paintUnbookedRows_() {
@@ -10728,6 +10965,7 @@
         ? '<div class="unbooked-filterbar"><span>' + escHtml_(unbookedInstFilter) + ' 담당만</span><button type="button" class="unbooked-filter-clear">전체</button></div>'
         : '') + '<p class="unbooked-wait">' + (unbookedInstFilter ? '이 담당 강사의 회원이 없습니다.' : '남은 횟수가 있는 회원이 없습니다.') + '</p>';
       resetUnbookedButton_();
+      if (window.AdminPhase3) AdminPhase3.paintWeek(consultBranch, unbookedRows, unbookedInstFilter);
       return;
     }
     var filterBar = unbookedInstFilter
@@ -10754,6 +10992,7 @@
         '</dl>' + dates + unbookedSmsHtml_(row) + '</article>';
     }).join('') + '</div>';
     resetUnbookedButton_();
+    if (window.AdminPhase3) AdminPhase3.paintWeek(consultBranch, unbookedRows, unbookedInstFilter);
   }
   function unbookedNotice_(row) {
     if (!window.SmsHistory || !SmsHistory.lastNotice) return null;
@@ -13117,6 +13356,9 @@
     $('appTabPlan').classList.toggle('active', which === 'plan');
     $('appTabReceipt').classList.toggle('active', which === 'receipt');
     if ($('appTabLog')) $('appTabLog').classList.toggle('active', which === 'log');
+    document.querySelectorAll('#mobileDock [data-dock]').forEach(function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-dock') === which);
+    });
     var linkBtn = $('headLinkBtn');
     var docsBtn = $('headDocsBtn');
     if (linkBtn) linkBtn.classList.toggle('active', which === 'links');
@@ -15490,6 +15732,95 @@
   document.getElementById('appTabPlan').addEventListener('click', function () { setAppTab('plan'); });
   document.getElementById('appTabReceipt').addEventListener('click', function () { setAppTab('receipt'); });
   if (document.getElementById('appTabLog')) document.getElementById('appTabLog').addEventListener('click', function () { setAppTab('log'); });
+  var mobileDock = document.getElementById('mobileDock');
+  if (mobileDock) mobileDock.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-dock]');
+    if (!btn) return;
+    setAppTab(btn.getAttribute('data-dock'));
+  });
+  var unbookedWeekBox = document.getElementById('unbookedWeek');
+  if (unbookedWeekBox) unbookedWeekBox.addEventListener('click', function (e) {
+    if (!window.AdminPhase3) return;
+    var code = consultBranch === 'incheon' ? 'incheon' : 'yaksu';
+    var rows = AdminPhase3.snapshotRows((unbookedRows || []).filter(function (row) {
+      var branch = String((row && row.branch) || '');
+      return code === 'incheon' ? /인천|작전/.test(branch) : /약수/.test(branch);
+    }));
+    if (e.target.closest && e.target.closest('[data-unbooked-copy]')) {
+      copyText(AdminPhase3.unbookedClipboard(rows, unbookedInstFilter));
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-unbooked-csv]')) {
+      var csv = AdminPhase3.unbookedCsv(rows, unbookedInstFilter);
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = '미예약_' + code + '.csv';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+    }
+  });
+  function currentTaxBundle_() {
+    if (!window.AdminPhase3) return null;
+    var d = loadDocs();
+    var ym = withholdMonth();
+    var close = monthCloseOf_(d, ym);
+    var payer = taxPayerInfo_(d);
+    var payerId = taxPayerIdOf(d);
+    return AdminPhase3.taxBundle({
+      ym: ym,
+      payerName: payer.name,
+      bizNo: payer.bizNo,
+      payerTab: (DOC_PAYERS[payerId] && DOC_PAYERS[payerId].tab) || '',
+      dueWithhold: $('docDueWithhold') ? $('docDueWithhold').textContent : '',
+      dueSimple: $('docDueSimple') ? $('docDueSimple').textContent : '',
+      rows: collectTaxMonthPays_(d, ym).map(function (r) {
+        return { name: r.name, job: r.job, amount: r.amount, income: r.income, local: r.local, net: r.net };
+      }),
+      close: {
+        withhold: !!(close.withhold && close.withhold.done),
+        simple: !!(close.simple && close.simple.done),
+        wetax: !!(close.wetax && close.wetax.done),
+        withholdAt: (close.withhold && close.withhold.doneAt) || '',
+        simpleAt: (close.simple && close.simple.doneAt) || '',
+        wetaxAt: (close.wetax && close.wetax.doneAt) || ''
+      }
+    });
+  }
+  function downloadTaxCsv_() {
+    var bundle = currentTaxBundle_();
+    if (!bundle) return;
+    var csv = AdminPhase3.taxBundleCsv(bundle);
+    if (/주민등록|계좌번호/.test(csv)) return;
+    var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '세금신고요약_' + (bundle.ym || '월') + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+  }
+  function openTaxBundle_() {
+    var bundle = currentTaxBundle_();
+    var sheet = $('taxBundleSheet');
+    var box = $('taxBundlePreview');
+    if (!bundle || !sheet || !box) return;
+    var html = AdminPhase3.taxBundleHtml(bundle);
+    sheet.innerHTML = html;
+    box.hidden = false;
+  }
+  if ($('btnTaxBundlePreview')) $('btnTaxBundlePreview').addEventListener('click', openTaxBundle_);
+  if ($('btnTaxBundleCsv')) $('btnTaxBundleCsv').addEventListener('click', downloadTaxCsv_);
+  if ($('btnTaxBundleCsv2')) $('btnTaxBundleCsv2').addEventListener('click', downloadTaxCsv_);
+  if ($('btnTaxBundleClose')) $('btnTaxBundleClose').addEventListener('click', function () {
+    if ($('taxBundlePreview')) $('taxBundlePreview').hidden = true;
+  });
+  if ($('btnTaxBundlePrint')) $('btnTaxBundlePrint').addEventListener('click', function () {
+    document.body.classList.add('printing-tax');
+    window.print();
+    setTimeout(function () { document.body.classList.remove('printing-tax'); }, 400);
+  });
   if (window.OpsTrack) OpsTrack.mount();
   document.addEventListener('click', function (e) {
     var pick = e.target.closest && e.target.closest('[data-payroll-pick]');
