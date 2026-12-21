@@ -3,6 +3,9 @@
   var URL = 'https://zjjziazvnhbkyygrtoxs.supabase.co';
   var KEY = 'sb_publishable_wohPCoYeIohjOW0KulBAvw_5qSTVV5F';
   var OUTBOX = 'rm_sms_history_outbox';
+  var META = 'rm_sms_work_meta';
+  var ACTOR_KEY = 'rm_work_actor';
+  var ACTORS = { '준규 님': 1, '운영이': 1 };
   var PAGE = 40;
   var clientPromise = null;
   var boxId = '';
@@ -15,6 +18,7 @@
   var toDate = '';
   var rows = [];
   var openId = '';
+  var workColsReady = true;
   var hasMore = false;
   var loadingMore = false;
 
@@ -108,6 +112,46 @@
     var msg = String((err && (err.message || err.details)) || err || '');
     return code === 'PGRST205' || code === '42P01' || /schema cache|does not exist|sms_history/i.test(msg);
   }
+  function missingWorkCols(err) {
+    var code = String((err && err.code) || '');
+    var msg = String((err && (err.message || err.details)) || err || '');
+    return (code === '42703' || code === 'PGRST204' || /does not exist/i.test(msg)) && /actor|work_status/i.test(msg);
+  }
+  function normalizeActor(raw) {
+    var s = String(raw || '').trim();
+    return ACTORS[s] ? s : '';
+  }
+  function currentActor() {
+    var saved = '';
+    try { saved = localStorage.getItem(ACTOR_KEY) || ''; } catch (e) {}
+    return normalizeActor(saved) || '운영이';
+  }
+  function normalizeStatus(raw) {
+    var s = String(raw || '').trim();
+    if (s === 'review' || s === '준규 님 확인') return 'review';
+    if (s === 'done' || s === '완료') return 'done';
+    return 'draft';
+  }
+  function statusLabel(raw) {
+    var id = normalizeStatus(raw);
+    if (id === 'review') return '준규 님 확인';
+    if (id === 'done') return '완료';
+    return '초안';
+  }
+  function metaMap() {
+    try { return JSON.parse(localStorage.getItem(META) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function setMetaMap(map) {
+    try { localStorage.setItem(META, JSON.stringify(map || {})); } catch (e) {}
+  }
+  function workOf(row) {
+    row = row || {};
+    var extra = metaMap()[row.id] || {};
+    return {
+      actor: normalizeActor(row.actor) || normalizeActor(extra.actor) || '',
+      work_status: normalizeStatus(row.work_status || extra.work_status || 'draft')
+    };
+  }
   function stampIds(list) {
     var changed = false;
     (list || []).forEach(function (row) {
@@ -118,7 +162,7 @@
     if (changed) setOutbox(list);
     return outbox();
   }
-  function wireRow(row) {
+  function baseWire(row) {
     return {
       id: row.id,
       sent_at: row.sent_at,
@@ -131,6 +175,15 @@
       sent_count: row.sent_count || 0,
       failed: row.failed || []
     };
+  }
+  function wireRow(row, withWork) {
+    var out = baseWire(row);
+    if (withWork !== false && workColsReady) {
+      var work = workOf(row);
+      out.actor = work.actor || normalizeActor(row.actor) || currentActor();
+      out.work_status = work.work_status;
+    }
+    return out;
   }
   function session() {
     return sb().then(function (c) { return c.auth.getSession(); }).then(function (r) {
@@ -159,9 +212,19 @@
       return sb().then(function (c) {
         var write = c.from('sms_history');
         var op = write.upsert
-          ? write.upsert(pending.map(wireRow), { onConflict: 'id', ignoreDuplicates: true })
-          : write.insert(pending.map(wireRow));
+          ? write.upsert(pending.map(function (row) { return wireRow(row); }), { onConflict: 'id', ignoreDuplicates: true })
+          : write.insert(pending.map(function (row) { return wireRow(row); }));
         return op.then(function (res) {
+          if (res.error && missingWorkCols(res.error)) {
+            workColsReady = false;
+            var retry = c.from('sms_history');
+            var plain = pending.map(function (row) { return wireRow(row, false); });
+            return retry.upsert
+              ? retry.upsert(plain, { onConflict: 'id', ignoreDuplicates: true })
+              : retry.insert(plain);
+          }
+          return res;
+        }).then(function (res) {
           if (res.error) throw res.error;
           setOutbox(outbox().filter(function (row) { return !row || !sentIds[row.id]; }));
           return true;
@@ -185,7 +248,9 @@
       body: String(entry.body || ''),
       recipients: people,
       sent_count: parseInt(entry.sentCount, 10) || people.length,
-      failed: entry.failed || []
+      failed: entry.failed || [],
+      actor: normalizeActor(entry.actor) || currentActor(),
+      work_status: normalizeStatus(entry.work_status || 'draft')
     };
   }
   function record(entry) {
@@ -211,7 +276,9 @@
   }
 
   function fetchPage(c, offset) {
-    var q = c.from('sms_history').select('id,sent_at,audience,course,label,channel,body,recipients,sent_count,failed')
+    var cols = 'id,sent_at,audience,course,label,channel,body,recipients,sent_count,failed';
+    if (workColsReady) cols += ',actor,work_status';
+    var q = c.from('sms_history').select(cols)
       .order('sent_at', { ascending: false });
     if (q.range) return q.range(offset, offset + PAGE - 1);
     return q.limit(PAGE);
@@ -230,7 +297,13 @@
       }
       var offset = append ? rows.length : 0;
       return sb().then(function (c) {
-        return fetchPage(c, offset);
+        return fetchPage(c, offset).then(function (res) {
+          if (res.error && missingWorkCols(res.error)) {
+            workColsReady = false;
+            return fetchPage(c, offset);
+          }
+          return res;
+        });
       }).then(function (res) {
         if (res.error) {
           if (missingTable(res.error)) {
@@ -260,15 +333,19 @@
   function historyRows() {
     var seen = {};
     var list = [];
+    function attach(row, extra) {
+      var work = workOf(row);
+      return Object.assign({}, row, extra || {}, { actor: work.actor, work_status: work.work_status });
+    }
     rows.forEach(function (r) {
       if (!r) return;
       if (r.id) seen[r.id] = true;
-      list.push(r);
+      list.push(attach(r));
     });
     outbox().forEach(function (r) {
       if (!r || (r.id && seen[r.id])) return;
       if (r.id) seen[r.id] = true;
-      list.push({
+      list.push(attach({
         id: r.id,
         sent_at: r.sent_at,
         audience: r.audience,
@@ -279,8 +356,9 @@
         recipients: r.recipients,
         sent_count: r.sent_count,
         failed: r.failed,
-        pending: true
-      });
+        actor: r.actor,
+        work_status: r.work_status
+      }, { pending: true }));
     });
     list.sort(function (a, b) {
       return String(b.sent_at || '').localeCompare(String(a.sent_at || ''));
@@ -325,6 +403,21 @@
       if (!inPeriod(r.sent_at)) return false;
       return matchesQuery(r, q);
     });
+  }
+  function workBadgeHtml(r) {
+    var work = workOf(r);
+    var actorOpts = ['', '준규 님', '운영이'].map(function (name) {
+      return '<option value="' + esc(name) + '"' + (name === work.actor ? ' selected' : '') + '>' + esc(name || '작업자') + '</option>';
+    }).join('');
+    var statusOpts = [['draft', '초안'], ['review', '준규 님 확인'], ['done', '완료']].map(function (pair) {
+      return '<option value="' + pair[0] + '"' + (pair[0] === work.work_status ? ' selected' : '') + '>' + pair[1] + '</option>';
+    }).join('');
+    return '<div class="work-badges" data-sms-work="' + esc(r.id) + '">' +
+      '<span class="work-badge work-badge-actor">' + esc(work.actor || '미지정') + '</span>' +
+      '<span class="work-badge work-badge-status is-' + esc(work.work_status) + '">' + esc(statusLabel(work.work_status)) + '</span>' +
+      '<select class="work-select" data-work-actor aria-label="작업자">' + actorOpts + '</select>' +
+      '<select class="work-select" data-work-status aria-label="상태">' + statusOpts + '</select>' +
+    '</div>';
   }
   function peopleLine(r) {
     var list = r.recipients || [];
@@ -400,6 +493,7 @@
                     '<b>' + esc(peopleLine(r)) + '</b>' +
                     '<small>' + esc(meta) + '</small>' +
                   '</button>' +
+                  workBadgeHtml(r) +
                 '</article>';
               }).join('')
             : '');
@@ -443,6 +537,7 @@
             '<b>' + esc(peopleLine(r)) + '</b>' +
             '<small>' + esc(meta) + (failN ? ' · 실패 ' + failN + '명' : '') + '</small>' +
           '</button>' +
+          workBadgeHtml(r) +
           (open
             ? '<pre class="sms-history-body">' + esc(r.body) + '</pre>' +
               '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-reuse="' + esc(r.id) + '">이 내용으로 다시 쓰기</button></div>'
@@ -531,6 +626,16 @@
         }
       });
       root.addEventListener('change', function (e) {
+        var workBox = e.target && e.target.closest && e.target.closest('[data-sms-work]');
+        if (workBox) {
+          var actorSel = workBox.querySelector('[data-work-actor]');
+          var statusSel = workBox.querySelector('[data-work-status]');
+          setWork(workBox.getAttribute('data-sms-work'), {
+            actor: actorSel ? actorSel.value : '',
+            work_status: statusSel ? statusSel.value : 'draft'
+          });
+          return;
+        }
         if (e.target && e.target.matches && e.target.matches('[data-sms-from]')) {
           fromDate = e.target.value || '';
           period = 'range';
@@ -546,11 +651,45 @@
     refresh();
   }
 
+  function setWork(id, patch) {
+    id = String(id || '');
+    if (!id) return Promise.resolve({ ok: false });
+    var actor = normalizeActor(patch && patch.actor);
+    var status = normalizeStatus(patch && patch.work_status);
+    var map = metaMap();
+    map[id] = { actor: actor, work_status: status };
+    setMetaMap(map);
+    rows = rows.map(function (row) {
+      if (!row || row.id !== id) return row;
+      return Object.assign({}, row, { actor: actor, work_status: status });
+    });
+    setOutbox(outbox().map(function (row) {
+      if (!row || row.id !== id) return row;
+      return Object.assign({}, row, { actor: actor, work_status: status });
+    }));
+    paint();
+    if (window.OpsTrack && OpsTrack.paintLog) { try { OpsTrack.paintLog(); } catch (ePaint) {} }
+    return session().then(function (sess) {
+      if (!sess || !workColsReady) return { queued: !sess, local: !workColsReady };
+      return sb().then(function (c) {
+        return c.from('sms_history').update({ actor: actor, work_status: status }).eq('id', id);
+      }).then(function (res) {
+        if (res && res.error && missingWorkCols(res.error)) {
+          workColsReady = false;
+          return { queued: true, local: true };
+        }
+        if (res && res.error) return { queued: true };
+        return { ok: true };
+      });
+    }).catch(function () { return { queued: true }; });
+  }
+
   window.SmsHistory = {
     record: record,
     mount: mount,
     refresh: refresh,
     lastNotice: lastNotice,
+    setWork: setWork,
     rows: function () { return historyRows(); },
     _test: {
       buildRow: buildRow,
@@ -565,7 +704,10 @@
         if (next.toDate != null) toDate = next.toDate;
       },
       setRows: function (list) { rows = list || []; },
-      historyRows: historyRows
+      historyRows: historyRows,
+      setWork: setWork,
+      workOf: workOf,
+      normalizeStatus: normalizeStatus
     }
   };
 })();

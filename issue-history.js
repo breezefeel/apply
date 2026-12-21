@@ -14,12 +14,15 @@
   var ACTIONS = { print: 1, png: 1, pdf: 1, save: 1 };
   var SENSITIVE = /^(rrn|resident|account|bank|docRrn|docPhone|docAccount|주민|계좌)/i;
   var SELECT_COLS = 'id,issued_at,kind,center,course,org_id,title,recipient,issue_date,doc_no,amount,action,snapshot';
+  var ACTOR_KEY = 'rm_work_actor';
+  var ACTORS = { '준규 님': 1, '운영이': 1 };
   var clientPromise = null;
   var rows = [];
   var mounts = [];
   var lastSig = '';
   var lastAt = 0;
   var deletedAtReady = true;
+  var workColsReady = true;
 
   function sb() {
     if (!clientPromise) {
@@ -112,7 +115,41 @@
   function missingDeletedAt(err) {
     var code = String((err && err.code) || '');
     var msg = String((err && (err.message || err.details || err.hint)) || err || '');
+    if (/actor|work_status/i.test(msg) && !/deleted_at/i.test(msg)) return false;
     return code === '42703' || code === 'PGRST204' || /deleted_at/i.test(msg);
+  }
+  function missingWorkCols(err) {
+    var code = String((err && err.code) || '');
+    var msg = String((err && (err.message || err.details || err.hint)) || err || '');
+    return (code === '42703' || code === 'PGRST204' || /does not exist/i.test(msg)) && /actor|work_status/i.test(msg);
+  }
+  function normalizeActor(raw) {
+    var s = String(raw || '').trim();
+    return ACTORS[s] ? s : '';
+  }
+  function currentActor() {
+    var saved = '';
+    try { saved = localStorage.getItem(ACTOR_KEY) || ''; } catch (e) {}
+    return normalizeActor(saved) || '운영이';
+  }
+  function normalizeStatus(raw) {
+    var s = String(raw || '').trim();
+    if (s === 'review' || s === '준규 님 확인') return 'review';
+    if (s === 'done' || s === '완료') return 'done';
+    return 'draft';
+  }
+  function statusLabel(raw) {
+    var id = normalizeStatus(raw);
+    if (id === 'review') return '준규 님 확인';
+    if (id === 'done') return '완료';
+    return '초안';
+  }
+  function workOf(row) {
+    var snap = row && row.snapshot && typeof row.snapshot === 'object' ? row.snapshot : {};
+    return {
+      actor: normalizeActor(row && row.actor) || normalizeActor(snap.actor) || '',
+      work_status: normalizeStatus((row && row.work_status) || snap.work_status || 'draft')
+    };
   }
   function stripSensitive(value, depth) {
     depth = depth || 0;
@@ -168,6 +205,11 @@
       snapshot: row.snapshot || {}
     };
     if (deletedAtReady && row.deleted_at) out.deleted_at = row.deleted_at;
+    if (workColsReady) {
+      var work = workOf(row);
+      out.actor = work.actor || currentActor();
+      out.work_status = work.work_status;
+    }
     return out;
   }
   function session() {
@@ -255,6 +297,21 @@
               ? write.upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
               : write.insert(payload);
             return op.then(function (res) {
+              if (res.error && missingWorkCols(res.error)) {
+                workColsReady = false;
+                var workRetry = c.from('issue_history');
+                var workPlain = pending.map(function (row) {
+                  var copy = wireRow(row);
+                  delete copy.actor;
+                  delete copy.work_status;
+                  return copy;
+                });
+                return (workRetry.upsert
+                  ? workRetry.upsert(workPlain, { onConflict: 'id', ignoreDuplicates: true })
+                  : workRetry.insert(workPlain));
+              }
+              return res;
+            }).then(function (res) {
               if (res.error && missingDeletedAt(res.error)) {
                 deletedAtReady = false;
                 var retry = c.from('issue_history');
@@ -300,6 +357,10 @@
     var kind = KINDS[entry.kind] ? entry.kind : 'receipt';
     var action = ACTIONS[entry.action] ? entry.action : 'save';
     var snapshot = stripSensitive(entry.snapshot || {});
+    var actor = normalizeActor(entry.actor) || normalizeActor(snapshot.actor) || currentActor();
+    var workStatus = normalizeStatus(entry.work_status || snapshot.work_status || 'draft');
+    snapshot.actor = actor;
+    snapshot.work_status = workStatus;
     return {
       id: entry.id || newId(),
       issued_at: entry.issued_at || new Date().toISOString(),
@@ -314,6 +375,8 @@
       amount: parseAmount(entry.amount),
       action: action,
       snapshot: snapshot,
+      actor: actor,
+      work_status: workStatus,
       deleted_at: entry.deleted_at || null
     };
   }
@@ -477,7 +540,9 @@
   }
 
   function fetchRows(c, withDeleted) {
-    var cols = withDeleted ? (SELECT_COLS + ',deleted_at') : SELECT_COLS;
+    var cols = SELECT_COLS;
+    if (workColsReady) cols += ',actor,work_status';
+    if (withDeleted) cols += ',deleted_at';
     return c.from('issue_history')
       .select(cols)
       .order('issued_at', { ascending: false })
@@ -494,6 +559,12 @@
       }
       return sb().then(function (c) {
         return fetchRows(c, deletedAtReady).then(function (res) {
+          if (res.error && missingWorkCols(res.error)) {
+            workColsReady = false;
+            return fetchRows(c, deletedAtReady);
+          }
+          return res;
+        }).then(function (res) {
           if (res.error && missingDeletedAt(res.error)) {
             deletedAtReady = false;
             return fetchRows(c, false);
@@ -591,12 +662,29 @@
         ].filter(function (part) { return part && part !== 'null' && part !== 'undefined'; }).join(' · ');
         var title = r.recipient || r.title || kindText(r.kind);
         var sub = r.recipient && r.title ? r.title : '';
+        var work = workOf(r);
+        var actorOpts = ['', '준규 님', '운영이'].map(function (name) {
+          return '<option value="' + esc(name) + '"' + (name === work.actor ? ' selected' : '') + '>' + esc(name || '작업자') + '</option>';
+        }).join('');
+        var statusOpts = [
+          ['draft', '초안'],
+          ['review', '준규 님 확인'],
+          ['done', '완료']
+        ].map(function (pair) {
+          return '<option value="' + pair[0] + '"' + (pair[0] === work.work_status ? ' selected' : '') + '>' + pair[1] + '</option>';
+        }).join('');
         return '<article class="issue-history-item' + (isHidden(r) ? ' is-hidden' : '') + '" data-issue-id="' + esc(r.id) + '">' +
           '<button type="button" class="issue-history-sum" data-issue-load="' + esc(r.id) + '">' +
             '<b>' + esc(title) + '</b>' +
             (sub ? '<span>' + esc(sub) + '</span>' : '') +
             '<small>' + esc(meta) + '</small>' +
           '</button>' +
+          '<div class="work-badges" data-issue-work="' + esc(r.id) + '">' +
+            '<span class="work-badge work-badge-actor">' + esc(work.actor || '미지정') + '</span>' +
+            '<span class="work-badge work-badge-status is-' + esc(work.work_status) + '">' + esc(statusLabel(work.work_status)) + '</span>' +
+            '<select class="work-select" data-work-actor aria-label="작업자">' + actorOpts + '</select>' +
+            '<select class="work-select" data-work-status aria-label="상태">' + statusOpts + '</select>' +
+          '</div>' +
           '<div class="issue-history-actions">' +
             '<button type="button" class="btn btn-ghost" data-issue-load="' + esc(r.id) + '">불러오기</button>' +
             (mount.reissue && (r.kind === 'receipt' || r.kind === 'certificate') && !isHidden(r)
@@ -667,6 +755,16 @@
       else if (row && window.IssueHistoryApp && window.IssueHistoryApp.restore) {
         window.IssueHistoryApp.restore(row, { reissue: false });
       }
+    });
+    root.addEventListener('change', function (e) {
+      var box = e.target && e.target.closest && e.target.closest('[data-issue-work]');
+      if (!box) return;
+      var actorSel = box.querySelector('[data-work-actor]');
+      var statusSel = box.querySelector('[data-work-status]');
+      setWork(box.getAttribute('data-issue-work'), {
+        actor: actorSel ? actorSel.value : '',
+        work_status: statusSel ? statusSel.value : 'draft'
+      });
     });
     root.addEventListener('input', function (e) {
       if (e.target && e.target.matches && e.target.matches('[data-issue-search]')) {
@@ -760,6 +858,43 @@
     });
   }
 
+  function applyWork(item, id, actor, status) {
+    if (!item || item.id !== id) return item;
+    var snap = Object.assign({}, item.snapshot || {}, { actor: actor, work_status: status });
+    return Object.assign({}, item, { actor: actor, work_status: status, snapshot: snap });
+  }
+  function setWork(id, patch) {
+    id = String(id || '');
+    if (!id || !findRow(id)) return Promise.resolve({ ok: false });
+    var actor = normalizeActor(patch && patch.actor);
+    var status = normalizeStatus(patch && patch.work_status);
+    rows = rows.map(function (row) { return applyWork(row, id, actor, status); });
+    setCache(cache().map(function (row) { return applyWork(row, id, actor, status); }));
+    setOutbox(outbox().map(function (row) { return applyWork(row, id, actor, status); }));
+    paintAll();
+    if (window.OpsTrack && OpsTrack.paintLog) { try { OpsTrack.paintLog(); } catch (ePaint) {} }
+    return session().then(function (sess) {
+      if (!sess) return { queued: true };
+      return sb().then(function (c) {
+        var live = findRow(id);
+        var snap = live && live.snapshot ? live.snapshot : { actor: actor, work_status: status };
+        function write(cols) {
+          var body = cols ? { actor: actor, work_status: status, snapshot: snap } : { snapshot: snap };
+          return c.from('issue_history').update(body).eq('id', id);
+        }
+        return write(workColsReady).then(function (res) {
+          if (res.error && missingWorkCols(res.error)) {
+            workColsReady = false;
+            return write(false);
+          }
+          return res;
+        });
+      }).then(function (res) {
+        if (res && res.error) return { queued: true };
+        return { ok: true };
+      });
+    }).catch(function () { return { queued: true }; });
+  }
   function refresh() {
     return load().then(paintAll, paintAll);
   }
@@ -788,6 +923,7 @@
     record: record,
     remove: remove,
     restore: restore,
+    setWork: setWork,
     mount: mount,
     refresh: refresh,
     load: load,
@@ -807,7 +943,10 @@
       parseReceiptNo: parseReceiptNo,
       nextReceiptNo: nextReceiptNo,
       findDuplicateReceipts: findDuplicateReceipts,
-      setRows: function (list) { rows = list || []; }
+      setRows: function (list) { rows = list || []; },
+      setWork: setWork,
+      workOf: workOf,
+      normalizeStatus: normalizeStatus
     }
   };
 })();
