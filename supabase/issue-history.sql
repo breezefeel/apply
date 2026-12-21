@@ -25,6 +25,7 @@ create table if not exists public.issue_history (
   amount numeric(12, 0),
   action text not null default 'save',
   snapshot jsonb not null default '{}'::jsonb,
+  deleted_at timestamptz,
   seed_key text,
   created_by uuid default auth.uid(),
   constraint issue_history_kind_chk check (
@@ -51,6 +52,13 @@ create index if not exists issue_history_recipient_idx
 
 create index if not exists issue_history_org_id_idx
   on public.issue_history (org_id);
+
+create index if not exists issue_history_deleted_at_idx
+  on public.issue_history (deleted_at);
+
+create index if not exists issue_history_active_issued_at_idx
+  on public.issue_history (issued_at desc)
+  where deleted_at is null;
 
 alter table public.issue_history enable row level security;
 alter table public.issue_history force row level security;

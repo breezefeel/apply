@@ -4,6 +4,8 @@
   var KEY = 'sb_publishable_wohPCoYeIohjOW0KulBAvw_5qSTVV5F';
   var OUTBOX = 'rm_issue_history_outbox';
   var DELETES = 'rm_issue_history_deletes';
+  var HIDES = 'rm_issue_history_hides';
+  var RESTORES = 'rm_issue_history_restores';
   var CACHE = 'rm_issue_history_cache';
   var KINDS = {
     receipt: 1, certificate: 1, poster: 1, proposal: 1,
@@ -11,11 +13,13 @@
   };
   var ACTIONS = { print: 1, png: 1, pdf: 1, save: 1 };
   var SENSITIVE = /^(rrn|resident|account|bank|docRrn|docPhone|docAccount|주민|계좌)/i;
+  var SELECT_COLS = 'id,issued_at,kind,center,course,org_id,title,recipient,issue_date,doc_no,amount,action,snapshot';
   var clientPromise = null;
   var rows = [];
   var mounts = [];
   var lastSig = '';
   var lastAt = 0;
+  var deletedAtReady = true;
 
   function sb() {
     if (!clientPromise) {
@@ -87,6 +91,10 @@
   function setOutbox(list) { writeJson(OUTBOX, (list || []).slice(-80)); }
   function deletes() { return readJson(DELETES, []) || []; }
   function setDeletes(list) { writeJson(DELETES, (list || []).slice(-80)); }
+  function hides() { return readJson(HIDES, []) || []; }
+  function setHides(list) { writeJson(HIDES, (list || []).slice(-80)); }
+  function restores() { return readJson(RESTORES, []) || []; }
+  function setRestores(list) { writeJson(RESTORES, (list || []).slice(-80)); }
   function cache() { return readJson(CACHE, []) || []; }
   function setCache(list) { writeJson(CACHE, (list || []).slice(0, 200)); }
   function newId() {
@@ -100,6 +108,11 @@
     var code = String((err && err.code) || '');
     var msg = String((err && (err.message || err.details)) || err || '');
     return code === 'PGRST205' || code === '42P01' || /schema cache|does not exist|issue_history/i.test(msg);
+  }
+  function missingDeletedAt(err) {
+    var code = String((err && err.code) || '');
+    var msg = String((err && (err.message || err.details || err.hint)) || err || '');
+    return code === '42703' || code === 'PGRST204' || /deleted_at/i.test(msg);
   }
   function stripSensitive(value, depth) {
     depth = depth || 0;
@@ -127,8 +140,19 @@
     var s = String(raw || '').trim();
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
   }
+  function isHidden(row) {
+    return !!(row && row.deleted_at);
+  }
+  function hideStamp(id) {
+    var list = hides();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === id) return list[i].deleted_at || true;
+    }
+    if (deletes().indexOf(id) >= 0) return true;
+    return '';
+  }
   function wireRow(row) {
-    return {
+    var out = {
       id: row.id,
       issued_at: row.issued_at,
       kind: row.kind,
@@ -143,6 +167,8 @@
       action: row.action || 'save',
       snapshot: row.snapshot || {}
     };
+    if (deletedAtReady && row.deleted_at) out.deleted_at = row.deleted_at;
+    return out;
   }
   function session() {
     return sb().then(function (c) { return c.auth.getSession(); }).then(function (r) {
@@ -159,23 +185,64 @@
     if (changed) setOutbox(list);
     return outbox();
   }
+  function migrateLegacyDeletes() {
+    var gone = deletes();
+    if (!gone.length) return;
+    var list = hides();
+    var seen = {};
+    list.forEach(function (item) { if (item && item.id) seen[item.id] = true; });
+    gone.forEach(function (id) {
+      if (!id || seen[id]) return;
+      list.push({ id: id, deleted_at: new Date().toISOString() });
+      seen[id] = true;
+    });
+    setHides(list);
+    setDeletes([]);
+  }
 
   var flushing = null;
   function flush() {
     if (flushing) return flushing;
     flushing = Promise.resolve().then(flushOnce).then(function (uploaded) {
       flushing = null;
-      if (uploaded && (outbox().length || deletes().length)) return flush();
+      var stillHide = deletedAtReady && hides().length;
+      if (uploaded && (outbox().length || stillHide || restores().length || deletes().length)) return flush();
     }, function (err) {
       flushing = null;
       throw err;
     });
     return flushing;
   }
+  function applyHide(c, item) {
+    var id = item && item.id;
+    var at = (item && item.deleted_at) || new Date().toISOString();
+    if (!id) return Promise.resolve();
+    if (!deletedAtReady) return Promise.resolve({ skipped: true });
+    return c.from('issue_history').update({ deleted_at: at }).eq('id', id).then(function (res) {
+      if (res.error && missingDeletedAt(res.error)) {
+        deletedAtReady = false;
+        return { skipped: true };
+      }
+      if (res.error) throw res.error;
+    });
+  }
+  function applyRestore(c, id) {
+    if (!id) return Promise.resolve();
+    if (!deletedAtReady) return Promise.resolve();
+    return c.from('issue_history').update({ deleted_at: null }).eq('id', id).then(function (res) {
+      if (res.error && missingDeletedAt(res.error)) {
+        deletedAtReady = false;
+        return;
+      }
+      if (res.error) throw res.error;
+    });
+  }
   function flushOnce() {
+    migrateLegacyDeletes();
     var pending = stampIds(outbox());
-    var gone = deletes();
-    if (!pending.length && !gone.length) return Promise.resolve(false);
+    var hidden = hides();
+    var back = restores();
+    if (!pending.length && !hidden.length && !back.length) return Promise.resolve(false);
     return session().then(function (sess) {
       if (!sess) return false;
       return sb().then(function (c) {
@@ -183,10 +250,25 @@
         if (pending.length) {
           chain = chain.then(function () {
             var write = c.from('issue_history');
+            var payload = pending.map(wireRow);
             var op = write.upsert
-              ? write.upsert(pending.map(wireRow), { onConflict: 'id', ignoreDuplicates: true })
-              : write.insert(pending.map(wireRow));
+              ? write.upsert(payload, { onConflict: 'id', ignoreDuplicates: true })
+              : write.insert(payload);
             return op.then(function (res) {
+              if (res.error && missingDeletedAt(res.error)) {
+                deletedAtReady = false;
+                var retry = c.from('issue_history');
+                var plain = pending.map(function (row) {
+                  var copy = wireRow(row);
+                  delete copy.deleted_at;
+                  return copy;
+                });
+                return (retry.upsert
+                  ? retry.upsert(plain, { onConflict: 'id', ignoreDuplicates: true })
+                  : retry.insert(plain));
+              }
+              return res;
+            }).then(function (res) {
               if (res.error) throw res.error;
               var sent = {};
               pending.forEach(function (row) { if (row && row.id) sent[row.id] = true; });
@@ -194,13 +276,19 @@
             });
           });
         }
-        if (gone.length) {
+        hidden.forEach(function (item) {
+          chain = chain.then(function () { return applyHide(c, item); });
+        });
+        if (hidden.length) {
           chain = chain.then(function () {
-            return c.from('issue_history').delete().in('id', gone).then(function (res) {
-              if (res.error) throw res.error;
-              setDeletes([]);
-            });
+            if (deletedAtReady) setHides([]);
           });
+        }
+        back.forEach(function (id) {
+          chain = chain.then(function () { return applyRestore(c, id); });
+        });
+        if (back.length) {
+          chain = chain.then(function () { setRestores([]); });
         }
         return chain.then(function () { return true; });
       });
@@ -225,7 +313,8 @@
       doc_no: String(entry.doc_no || ''),
       amount: parseAmount(entry.amount),
       action: action,
-      snapshot: snapshot
+      snapshot: snapshot,
+      deleted_at: entry.deleted_at || null
     };
   }
   function remember(row) {
@@ -262,19 +351,79 @@
       return Promise.resolve({ queued: true });
     }
   }
+  function markHidden(id, at) {
+    id = String(id || '');
+    if (!id) return;
+    var stamp = at || new Date().toISOString();
+    setCache(cache().map(function (row) {
+      if (row && row.id === id) return Object.assign({}, row, { deleted_at: stamp });
+      return row;
+    }));
+    setOutbox(outbox().map(function (row) {
+      if (row && row.id === id) return Object.assign({}, row, { deleted_at: stamp });
+      return row;
+    }));
+    rows = rows.map(function (row) {
+      if (row && row.id === id) return Object.assign({}, row, { deleted_at: stamp });
+      return row;
+    });
+    var pending = outbox().some(function (row) { return row && row.id === id && row.pending !== false; });
+    var onlyLocal = outbox().some(function (row) { return row && row.id === id; }) &&
+      !cache().some(function (row) { return row && row.id === id && !row.pending; });
+    if (!onlyLocal) {
+      var list = hides().filter(function (item) { return item && item.id !== id; });
+      list.push({ id: id, deleted_at: stamp });
+      setHides(list);
+    }
+    setRestores(restores().filter(function (got) { return got !== id; }));
+    return pending;
+  }
   function remove(id) {
     id = String(id || '');
     if (!id) return Promise.resolve({ ok: false });
-    setCache(cache().filter(function (row) { return !row || row.id !== id; }));
-    var pending = outbox();
-    var wasPending = pending.some(function (row) { return row && row.id === id; });
-    setOutbox(pending.filter(function (row) { return !row || row.id !== id; }));
-    rows = rows.filter(function (row) { return !row || row.id !== id; });
-    if (!wasPending) {
-      var gone = deletes();
-      if (gone.indexOf(id) < 0) gone.push(id);
-      setDeletes(gone);
-    }
+    markHidden(id);
+    paintAll();
+    return flush().then(function () {
+      return load();
+    }).then(function () {
+      paintAll();
+      return { ok: true, hidden: true };
+    }).catch(function () {
+      paintAll();
+      return { queued: true, hidden: true };
+    });
+  }
+  function restore(id) {
+    id = String(id || '');
+    if (!id) return Promise.resolve({ ok: false });
+    setHides(hides().filter(function (item) { return !item || item.id !== id; }));
+    setCache(cache().map(function (row) {
+      if (row && row.id === id) {
+        var copy = Object.assign({}, row);
+        delete copy.deleted_at;
+        return copy;
+      }
+      return row;
+    }));
+    setOutbox(outbox().map(function (row) {
+      if (row && row.id === id) {
+        var copy = Object.assign({}, row);
+        delete copy.deleted_at;
+        return copy;
+      }
+      return row;
+    }));
+    rows = rows.map(function (row) {
+      if (row && row.id === id) {
+        var copy = Object.assign({}, row);
+        delete copy.deleted_at;
+        return copy;
+      }
+      return row;
+    });
+    var gone = restores();
+    if (gone.indexOf(id) < 0) gone.push(id);
+    setRestores(gone);
     paintAll();
     return flush().then(function () {
       return load();
@@ -287,25 +436,36 @@
     });
   }
 
+  function applyLocalFlags(row) {
+    if (!row || !row.id) return row;
+    if (restores().indexOf(row.id) >= 0) {
+      var live = Object.assign({}, row);
+      delete live.deleted_at;
+      return live;
+    }
+    var stamp = hideStamp(row.id);
+    if (stamp) return Object.assign({}, row, { deleted_at: stamp === true ? (row.deleted_at || new Date().toISOString()) : stamp });
+    return row;
+  }
+
   function mergeRows(serverRows) {
+    migrateLegacyDeletes();
     var seen = {};
-    var gone = {};
-    deletes().forEach(function (id) { gone[id] = true; });
     var list = [];
     (serverRows || []).forEach(function (r) {
-      if (!r || !r.id || gone[r.id] || seen[r.id]) return;
+      if (!r || !r.id || seen[r.id]) return;
       seen[r.id] = true;
-      list.push(r);
+      list.push(applyLocalFlags(r));
     });
     outbox().forEach(function (r) {
-      if (!r || (r.id && (seen[r.id] || gone[r.id]))) return;
+      if (!r || (r.id && seen[r.id])) return;
       if (r.id) seen[r.id] = true;
-      list.push(Object.assign({}, r, { pending: true }));
+      list.push(applyLocalFlags(Object.assign({}, r, { pending: true })));
     });
     cache().forEach(function (r) {
-      if (!r || (r.id && (seen[r.id] || gone[r.id]))) return;
+      if (!r || (r.id && seen[r.id])) return;
       if (r.id) seen[r.id] = true;
-      list.push(r);
+      list.push(applyLocalFlags(r));
     });
     list.sort(function (a, b) {
       return String(b.issued_at || '').localeCompare(String(a.issued_at || ''));
@@ -314,6 +474,14 @@
       list.filter(function (r) { return r && r.pending; })
     ));
     return list;
+  }
+
+  function fetchRows(c, withDeleted) {
+    var cols = withDeleted ? (SELECT_COLS + ',deleted_at') : SELECT_COLS;
+    return c.from('issue_history')
+      .select(cols)
+      .order('issued_at', { ascending: false })
+      .limit(200);
   }
 
   function load() {
@@ -325,10 +493,13 @@
         return;
       }
       return sb().then(function (c) {
-        return c.from('issue_history')
-          .select('id,issued_at,kind,center,course,org_id,title,recipient,issue_date,doc_no,amount,action,snapshot')
-          .order('issued_at', { ascending: false })
-          .limit(200);
+        return fetchRows(c, deletedAtReady).then(function (res) {
+          if (res.error && missingDeletedAt(res.error)) {
+            deletedAtReady = false;
+            return fetchRows(c, false);
+          }
+          return res;
+        });
       }).then(function (res) {
         if (res.error) {
           if (missingTable(res.error)) {
@@ -350,6 +521,7 @@
     var org = String(mount.org || '').trim().toLowerCase();
     return rows.filter(function (r) {
       if (!r) return false;
+      if (mount.showDeleted ? !isHidden(r) : isHidden(r)) return false;
       if (kinds.length && kinds.indexOf(r.kind) < 0) return false;
       if (org && String(r.org_id || '').toLowerCase() !== org && String(r.center || '').toLowerCase() !== org) return false;
       if (!q) return true;
@@ -373,8 +545,13 @@
     var body = document.getElementById(mount.id);
     if (!body) return;
     session().then(function (sess) {
-      var pending = outbox().length + deletes().length;
+      var pending = outbox().length + hides().length + restores().length;
       var list = visibleRows(mount);
+      var hiddenCount = rows.filter(function (r) {
+        if (!r || !isHidden(r)) return false;
+        if ((mount.kinds || []).length && mount.kinds.indexOf(r.kind) < 0) return false;
+        return true;
+      }).length;
       var tools =
         '<div class="issue-history-tools">' +
           '<input type="search" class="issue-history-search" data-issue-search placeholder="회원명·기관·제목 검색" value="' + esc(mount.query || '') + '">' +
@@ -387,12 +564,18 @@
                 '<option value="tree"' + (mount.org === 'tree' ? ' selected' : '') + '>힐링트리</option>' +
               '</select>'
             : '') +
+          '<button type="button" class="issue-history-chip' + (mount.showDeleted ? ' is-on' : '') + '" data-issue-deleted title="' +
+            (mount.showDeleted ? '숨긴 항목 닫기' : '삭제됨 보기(숨긴 항목)') + '">' +
+            (mount.showDeleted ? '숨긴 항목 닫기' : '삭제됨 보기') +
+            (hiddenCount ? ' · ' + hiddenCount : '') +
+          '</button>' +
           (sess ? '<button type="button" class="issue-history-chip" data-issue-logout>로그아웃</button>' : '') +
         '</div>';
       var note = pending ? '<p class="cert-note">이 기기에 아직 올리지 못한 기록 ' + pending + '건이 있습니다.</p>' : '';
       var login = sess ? '' : loginHtml(pending);
       if (!list.length) {
-        body.innerHTML = login + tools + note + '<p class="cert-note">아직 발급·저장 기록이 없습니다.</p>';
+        body.innerHTML = login + tools + note + '<p class="cert-note">' +
+          (mount.showDeleted ? '숨긴 기록이 없습니다.' : '아직 발급·저장 기록이 없습니다.') + '</p>';
         return;
       }
       body.innerHTML = login + tools + note + list.map(function (r) {
@@ -403,11 +586,12 @@
           r.issue_date,
           r.org_id || r.center || r.course,
           actionText(r.action),
-          r.pending ? '이 기기' : ''
+          r.pending ? '이 기기' : '',
+          isHidden(r) ? '숨김' : ''
         ].filter(function (part) { return part && part !== 'null' && part !== 'undefined'; }).join(' · ');
         var title = r.recipient || r.title || kindText(r.kind);
         var sub = r.recipient && r.title ? r.title : '';
-        return '<article class="issue-history-item" data-issue-id="' + esc(r.id) + '">' +
+        return '<article class="issue-history-item' + (isHidden(r) ? ' is-hidden' : '') + '" data-issue-id="' + esc(r.id) + '">' +
           '<button type="button" class="issue-history-sum" data-issue-load="' + esc(r.id) + '">' +
             '<b>' + esc(title) + '</b>' +
             (sub ? '<span>' + esc(sub) + '</span>' : '') +
@@ -415,10 +599,12 @@
           '</button>' +
           '<div class="issue-history-actions">' +
             '<button type="button" class="btn btn-ghost" data-issue-load="' + esc(r.id) + '">불러오기</button>' +
-            (mount.reissue && (r.kind === 'receipt' || r.kind === 'certificate')
+            (mount.reissue && (r.kind === 'receipt' || r.kind === 'certificate') && !isHidden(r)
               ? '<button type="button" class="btn btn-ghost" data-issue-reissue="' + esc(r.id) + '">오늘 날짜로 재발행</button>'
               : '') +
-            '<button type="button" class="btn btn-ghost" data-issue-del="' + esc(r.id) + '">삭제</button>' +
+            (isHidden(r)
+              ? '<button type="button" class="btn btn-ghost" data-issue-restore="' + esc(r.id) + '">복구</button>'
+              : '<button type="button" class="btn btn-ghost" data-issue-del="' + esc(r.id) + '">삭제</button>') +
           '</div>' +
         '</article>';
       }).join('');
@@ -448,8 +634,20 @@
         sb().then(function (c) { return c.auth.signOut(); }).then(refresh);
         return;
       }
+      if (e.target.closest('[data-issue-deleted]')) {
+        mount.showDeleted = !mount.showDeleted;
+        paintMount(mount);
+        return;
+      }
+      var restoreBtn = e.target.closest('[data-issue-restore]');
+      if (restoreBtn) {
+        mount.showDeleted = false;
+        restore(restoreBtn.getAttribute('data-issue-restore'));
+        return;
+      }
       var del = e.target.closest('[data-issue-del]');
       if (del) {
+        if (!window.confirm('이 발급·자료 기록을 숨길까요?\n나중에 「삭제됨 보기」에서 복구할 수 있습니다.')) return;
         remove(del.getAttribute('data-issue-del'));
         return;
       }
@@ -508,6 +706,60 @@
     });
   }
 
+  function parseReceiptNo(docNo) {
+    var s = String(docNo || '').trim();
+    var m = s.match(/^([A-Za-z]+)-(\d{8})(?:-(\d{1,3}))?$/);
+    if (!m) return null;
+    return {
+      prefix: m[1].toUpperCase(),
+      ymd: m[2],
+      seq: m[3] ? parseInt(m[3], 10) : 1,
+      legacy: !m[3]
+    };
+  }
+  function receiptRowsForSeq(list, prefix, ymd, orgId) {
+    var max = 0;
+    (list || rows).forEach(function (r) {
+      if (!r || r.kind !== 'receipt') return;
+      if (orgId && r.org_id && String(r.org_id) !== String(orgId)) return;
+      var parsed = parseReceiptNo(r.doc_no);
+      if (parsed && parsed.prefix === String(prefix || '').toUpperCase() && parsed.ymd === ymd) {
+        if (parsed.seq > max) max = parsed.seq;
+        return;
+      }
+      var day = String(r.issue_date || '').replace(/-/g, '');
+      if (day === ymd && (!orgId || !r.org_id || String(r.org_id) === String(orgId))) {
+        if (max < 1) max = 1;
+      }
+    });
+    return max;
+  }
+  function nextReceiptNo(prefix, ymd, orgId, list) {
+    var day = String(ymd || '').replace(/-/g, '');
+    var head = String(prefix || '').toUpperCase();
+    if (!head || !/^\d{8}$/.test(day)) return head && day ? (head + '-' + day) : '';
+    var next = receiptRowsForSeq(list, head, day, orgId) + 1;
+    return head + '-' + day + '-' + String(next).padStart(2, '0');
+  }
+  function payDateOf(row) {
+    var snap = (row && row.snapshot) || {};
+    return parseDate(snap.payDate) || parseDate(row && row.issue_date) || '';
+  }
+  function findDuplicateReceipts(query) {
+    query = query || {};
+    var name = String(query.recipient || '').trim();
+    var amount = parseAmount(query.amount);
+    var payDate = parseDate(query.payDate);
+    if (!name || amount == null || !payDate) return [];
+    return rows.filter(function (r) {
+      if (!r || r.kind !== 'receipt' || isHidden(r)) return false;
+      if (query.orgId && r.org_id && String(r.org_id) !== String(query.orgId)) return false;
+      if (String(r.recipient || '').trim() !== name) return false;
+      if (parseAmount(r.amount) !== amount) return false;
+      return payDateOf(r) === payDate;
+    });
+  }
+
   function refresh() {
     return load().then(paintAll, paintAll);
   }
@@ -521,7 +773,8 @@
       orgFilter: !!opts.orgFilter,
       onRestore: opts.onRestore,
       query: '',
-      org: ''
+      org: '',
+      showDeleted: false
     };
     mounts = mounts.filter(function (m) { return m.id !== id; });
     mounts.push(item);
@@ -534,17 +787,27 @@
   window.IssueHistory = {
     record: record,
     remove: remove,
+    restore: restore,
     mount: mount,
     refresh: refresh,
     load: load,
     rows: function () { return rows.slice(); },
+    nextReceiptNo: nextReceiptNo,
+    findDuplicateReceipts: findDuplicateReceipts,
+    parseReceiptNo: parseReceiptNo,
     _test: {
       buildRow: buildRow,
       stripSensitive: stripSensitive,
       mergeRows: mergeRows,
       outbox: outbox,
       cache: cache,
-      deletes: deletes
+      deletes: deletes,
+      hides: hides,
+      restores: restores,
+      parseReceiptNo: parseReceiptNo,
+      nextReceiptNo: nextReceiptNo,
+      findDuplicateReceipts: findDuplicateReceipts,
+      setRows: function (list) { rows = list || []; }
     }
   };
 })();

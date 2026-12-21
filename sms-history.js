@@ -3,12 +3,20 @@
   var URL = 'https://zjjziazvnhbkyygrtoxs.supabase.co';
   var KEY = 'sb_publishable_wohPCoYeIohjOW0KulBAvw_5qSTVV5F';
   var OUTBOX = 'rm_sms_history_outbox';
+  var PAGE = 40;
   var clientPromise = null;
   var boxId = '';
   var courseOf = function () { return ''; };
+  var onReuse = null;
   var filter = 'all';
+  var query = '';
+  var period = 'all';
+  var fromDate = '';
+  var toDate = '';
   var rows = [];
   var openId = '';
+  var hasMore = false;
+  var loadingMore = false;
 
   function sb() {
     if (!clientPromise) {
@@ -44,10 +52,21 @@
     if (d.length === 10) return d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6);
     return d || String(raw || '');
   }
+  function digits(raw) {
+    return String(raw || '').replace(/\D/g, '');
+  }
   function whenText(iso) {
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '';
     return d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function dayText(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
   }
   function courseText(code) {
     if (code === 'cmt') return 'CMT';
@@ -56,6 +75,17 @@
     if (code === 'yaksu') return '약수';
     if (code === 'incheon') return '인천';
     return '';
+  }
+  function normalizeCourse(raw) {
+    var b = String(raw || '').trim();
+    if (!b) return '';
+    if (b === 'incheon' || b === 'yaksu' || b === 'cmt' || b === 'ifc' || b === 'real') return b;
+    if (/인천|작전/.test(b)) return 'incheon';
+    if (/약수/.test(b)) return 'yaksu';
+    if (/cmt/i.test(b)) return 'cmt';
+    if (/ifc/i.test(b)) return 'ifc';
+    if (/re:?al|real/i.test(b)) return 'real';
+    return b;
   }
   function outbox() {
     try { return JSON.parse(localStorage.getItem(OUTBOX) || '[]') || []; } catch (e) { return []; }
@@ -149,7 +179,7 @@
       id: newId(),
       sent_at: new Date().toISOString(),
       audience: entry.audience === 'member' ? 'member' : 'student',
-      course: String(entry.course || ''),
+      course: normalizeCourse(entry.course || ''),
       label: String(entry.label || ''),
       channel: entry.channel === 'alimtalk' ? 'alimtalk' : 'sms',
       body: String(entry.body || ''),
@@ -180,20 +210,49 @@
     }
   }
 
-  function load() {
+  function fetchPage(c, offset) {
+    var q = c.from('sms_history').select('id,sent_at,audience,course,label,channel,body,recipients,sent_count,failed')
+      .order('sent_at', { ascending: false });
+    if (q.range) return q.range(offset, offset + PAGE - 1);
+    return q.limit(PAGE);
+  }
+
+  function load(opts) {
+    opts = opts || {};
+    var append = !!opts.append;
     return flush().catch(function () {}).then(function () {
       return session();
     }).then(function (sess) {
-      if (!sess) { rows = []; return; }
+      if (!sess) {
+        if (!append) rows = [];
+        hasMore = false;
+        return;
+      }
+      var offset = append ? rows.length : 0;
       return sb().then(function (c) {
-        return c.from('sms_history').select('id,sent_at,audience,course,label,channel,body,recipients,sent_count,failed')
-          .order('sent_at', { ascending: false }).limit(40);
+        return fetchPage(c, offset);
       }).then(function (res) {
         if (res.error) {
-          if (missingTable(res.error)) { rows = []; return; }
+          if (missingTable(res.error)) {
+            if (!append) rows = [];
+            hasMore = false;
+            return;
+          }
           throw res.error;
         }
-        rows = res.data || [];
+        var got = res.data || [];
+        if (append) {
+          var seen = {};
+          rows.forEach(function (r) { if (r && r.id) seen[r.id] = true; });
+          got.forEach(function (r) {
+            if (!r || (r.id && seen[r.id])) return;
+            if (r.id) seen[r.id] = true;
+            rows.push(r);
+          });
+        } else {
+          rows = got;
+        }
+        hasMore = got.length >= PAGE;
       });
     });
   }
@@ -228,12 +287,43 @@
     });
     return list;
   }
+  function inPeriod(iso) {
+    if (period === 'all' && !fromDate && !toDate) return true;
+    var day = dayText(iso);
+    if (!day) return false;
+    if (fromDate && day < fromDate) return false;
+    if (toDate && day > toDate) return false;
+    if (period === '7' || period === '30') {
+      var now = new Date();
+      var start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (period === '7' ? 6 : 29));
+      var startDay = start.getFullYear() + '-' + String(start.getMonth() + 1).padStart(2, '0') + '-' + String(start.getDate()).padStart(2, '0');
+      if (day < startDay) return false;
+    }
+    return true;
+  }
+  function matchesQuery(r, q) {
+    if (!q) return true;
+    var hay = [r.body, r.label, r.course, courseText(r.course)].join(' ').toLowerCase();
+    if (hay.indexOf(q) !== -1) return true;
+    var people = r.recipients || [];
+    for (var i = 0; i < people.length; i++) {
+      var p = people[i] || {};
+      var name = String(p.name || '').toLowerCase();
+      var phone = digits(p.phone);
+      if (name.indexOf(q) !== -1) return true;
+      if (q.replace(/\D/g, '') && phone.slice(-Math.max(4, q.replace(/\D/g, '').length)).indexOf(q.replace(/\D/g, '')) !== -1) return true;
+      if (phone.indexOf(q.replace(/\D/g, '')) !== -1 && q.replace(/\D/g, '')) return true;
+    }
+    return false;
+  }
   function visibleRows() {
     var course = courseOf() || '';
+    var q = String(query || '').trim().toLowerCase();
     return historyRows().filter(function (r) {
-      if (filter === 'member') return r.audience === 'member';
-      if (filter === 'course') return r.course === course;
-      return true;
+      if (filter === 'member' && r.audience !== 'member') return false;
+      if (filter === 'course' && r.course !== course) return false;
+      if (!inPeriod(r.sent_at)) return false;
+      return matchesQuery(r, q);
     });
   }
   function peopleLine(r) {
@@ -245,6 +335,43 @@
     var more = list.length > 3 ? ' 외 ' + (list.length - 3) + '명' : '';
     return names.join(', ') + more;
   }
+  function lastNotice(name, phone) {
+    var wantName = String(name || '').trim();
+    var wantPhone = digits(phone);
+    var hit = null;
+    historyRows().forEach(function (r) {
+      if (!r) return;
+      var people = r.recipients || [];
+      var matched = people.some(function (p) {
+        var pPhone = digits(p && p.phone);
+        var pName = String((p && p.name) || '').trim();
+        if (wantPhone && pPhone && (pPhone === wantPhone || pPhone.slice(-8) === wantPhone.slice(-8))) return true;
+        if (!wantPhone && wantName && pName === wantName) return true;
+        return false;
+      });
+      if (!matched) return;
+      if (!hit || String(r.sent_at || '') > String(hit.sent_at || '')) hit = r;
+    });
+    if (!hit) return null;
+    return { sent_at: hit.sent_at, day: dayText(hit.sent_at), label: hit.label || '', id: hit.id };
+  }
+
+  function toolsHtml() {
+    return '<div class="sms-history-tools">' +
+        '<button type="button" class="sms-history-chip' + (filter === 'all' ? ' is-on' : '') + '" data-sms-filter="all">전체</button>' +
+        '<button type="button" class="sms-history-chip' + (filter === 'course' ? ' is-on' : '') + '" data-sms-filter="course">이 과정·센터</button>' +
+        '<button type="button" class="sms-history-chip' + (filter === 'member' ? ' is-on' : '') + '" data-sms-filter="member">회원</button>' +
+        '<button type="button" class="sms-history-chip' + (period === '7' ? ' is-on' : '') + '" data-sms-period="7">최근 7일</button>' +
+        '<button type="button" class="sms-history-chip' + (period === '30' ? ' is-on' : '') + '" data-sms-period="30">최근 30일</button>' +
+        '<button type="button" class="sms-history-chip' + (period === 'all' ? ' is-on' : '') + '" data-sms-period="all">전체 기간</button>' +
+        '<button type="button" class="sms-history-chip" data-sms-logout>로그아웃</button>' +
+      '</div>' +
+      '<div class="sms-history-tools">' +
+        '<input type="search" class="sms-history-search" data-sms-search placeholder="이름·연락처 뒷자리·내용 검색" value="' + esc(query) + '">' +
+        '<input type="date" class="sms-history-date" data-sms-from value="' + esc(fromDate) + '" title="시작일">' +
+        '<input type="date" class="sms-history-date" data-sms-to value="' + esc(toDate) + '" title="종료일">' +
+      '</div>';
+  }
 
   function paint() {
     var body = document.getElementById('smsHistoryBody');
@@ -252,6 +379,7 @@
     session().then(function (sess) {
       var pending = outbox().length;
       if (!sess) {
+        var localList = visibleRows();
         body.innerHTML =
           '<form class="sms-history-login" id="smsHistoryLogin">' +
             '<p class="cert-note">기록을 보려면 플래너와 같은 팀 계정으로 한 번 로그인하세요. 로그인 전 발송은 이 기기에 모아 두었다가 함께 올립니다.' +
@@ -260,7 +388,21 @@
             '<input type="password" id="smsHistPass" placeholder="비밀번호" autocomplete="current-password">' +
             '<button type="submit" class="btn btn-ghost">기록 보기</button>' +
             '<p class="cert-note" id="smsHistMsg"></p>' +
-          '</form>';
+          '</form>' +
+          toolsHtml() +
+          (localList.length
+            ? localList.map(function (r) {
+                var kind = r.audience === 'member' ? '회원' : '수강생';
+                var where = courseText(r.course);
+                var meta = [whenText(r.sent_at), kind, where, r.label, r.channel === 'alimtalk' ? '알림톡' : '문자', '이 기기'].filter(Boolean).join(' · ');
+                return '<article class="sms-history-item" data-sms-id="' + esc(r.id) + '">' +
+                  '<button type="button" class="sms-history-sum" data-sms-open="' + esc(r.id) + '">' +
+                    '<b>' + esc(peopleLine(r)) + '</b>' +
+                    '<small>' + esc(meta) + '</small>' +
+                  '</button>' +
+                '</article>';
+              }).join('')
+            : '');
         var form = document.getElementById('smsHistoryLogin');
         if (form) form.onsubmit = function (e) {
           e.preventDefault();
@@ -281,16 +423,13 @@
         return;
       }
       var list = visibleRows();
-      var chips =
-        '<div class="sms-history-tools">' +
-          '<button type="button" class="sms-history-chip' + (filter === 'all' ? ' is-on' : '') + '" data-sms-filter="all">전체</button>' +
-          '<button type="button" class="sms-history-chip' + (filter === 'course' ? ' is-on' : '') + '" data-sms-filter="course">이 과정·센터</button>' +
-          '<button type="button" class="sms-history-chip' + (filter === 'member' ? ' is-on' : '') + '" data-sms-filter="member">회원</button>' +
-          '<button type="button" class="sms-history-chip" data-sms-logout>로그아웃</button>' +
-        '</div>';
+      var chips = toolsHtml();
       var note = pending ? '<p class="cert-note">이 기기에 아직 올리지 못한 기록 ' + pending + '건이 있습니다.</p>' : '';
+      var more = hasMore
+        ? '<button type="button" class="btn btn-ghost sms-history-more" data-sms-more>' + (loadingMore ? '불러오는 중…' : '더 보기') + '</button>'
+        : '';
       if (!list.length) {
-        body.innerHTML = chips + note + '<p class="cert-note">아직 보낸 기록이 없습니다.</p>';
+        body.innerHTML = chips + note + '<p class="cert-note">아직 보낸 기록이 없습니다.</p>' + more;
         return;
       }
       body.innerHTML = chips + note + list.map(function (r) {
@@ -304,9 +443,12 @@
             '<b>' + esc(peopleLine(r)) + '</b>' +
             '<small>' + esc(meta) + (failN ? ' · 실패 ' + failN + '명' : '') + '</small>' +
           '</button>' +
-          (open ? '<pre class="sms-history-body">' + esc(r.body) + '</pre>' : '') +
+          (open
+            ? '<pre class="sms-history-body">' + esc(r.body) + '</pre>' +
+              '<div class="sms-history-actions"><button type="button" class="btn btn-ghost" data-sms-reuse="' + esc(r.id) + '">이 내용으로 다시 쓰기</button></div>'
+            : '') +
         '</article>';
-      }).join('');
+      }).join('') + more;
     }).catch(function (err) {
       var msg = String((err && err.message) || err || '');
       if (/sms_history|schema cache|does not exist|42P01/i.test(msg)) {
@@ -319,19 +461,55 @@
   function refresh() {
     return load().then(paint, paint);
   }
+  function loadMore() {
+    if (!hasMore || loadingMore) return Promise.resolve();
+    loadingMore = true;
+    paint();
+    return load({ append: true }).then(function () {
+      loadingMore = false;
+      paint();
+    }, function () {
+      loadingMore = false;
+      paint();
+    });
+  }
+  function findRow(id) {
+    var list = historyRows();
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
 
   function mount(id, opts) {
     boxId = id || 'smsHistoryBody';
     opts = opts || {};
     if (typeof opts.course === 'function') courseOf = opts.course;
+    if (typeof opts.onReuse === 'function') onReuse = opts.onReuse;
     var root = document.getElementById('smsHistory');
     if (root && !root._smsBound) {
       root._smsBound = true;
       root.addEventListener('click', function (e) {
         var f = e.target.closest('[data-sms-filter]');
         if (f) { filter = f.getAttribute('data-sms-filter'); paint(); return; }
+        var p = e.target.closest('[data-sms-period]');
+        if (p) {
+          period = p.getAttribute('data-sms-period') || 'all';
+          if (period !== 'all') { fromDate = ''; toDate = ''; }
+          paint();
+          return;
+        }
         if (e.target.closest('[data-sms-logout]')) {
           sb().then(function (c) { return c.auth.signOut(); }).then(refresh);
+          return;
+        }
+        if (e.target.closest('[data-sms-more]')) {
+          loadMore();
+          return;
+        }
+        var reuse = e.target.closest('[data-sms-reuse]');
+        if (reuse) {
+          var row = findRow(reuse.getAttribute('data-sms-reuse'));
+          if (row && typeof onReuse === 'function') onReuse(row);
+          else if (row && window.SmsHistoryApp && window.SmsHistoryApp.reuse) window.SmsHistoryApp.reuse(row);
           return;
         }
         var open = e.target.closest('[data-sms-open]');
@@ -340,9 +518,54 @@
         openId = openId === next ? '' : next;
         paint();
       });
+      root.addEventListener('input', function (e) {
+        if (e.target && e.target.matches && e.target.matches('[data-sms-search]')) {
+          query = e.target.value;
+          paint();
+          var again = document.getElementById('smsHistoryBody');
+          var box = again && again.querySelector('[data-sms-search]');
+          if (box) {
+            box.focus();
+            try { box.setSelectionRange(box.value.length, box.value.length); } catch (err) {}
+          }
+        }
+      });
+      root.addEventListener('change', function (e) {
+        if (e.target && e.target.matches && e.target.matches('[data-sms-from]')) {
+          fromDate = e.target.value || '';
+          period = 'range';
+          paint();
+        }
+        if (e.target && e.target.matches && e.target.matches('[data-sms-to]')) {
+          toDate = e.target.value || '';
+          period = 'range';
+          paint();
+        }
+      });
     }
     refresh();
   }
 
-  window.SmsHistory = { record: record, mount: mount, refresh: refresh };
+  window.SmsHistory = {
+    record: record,
+    mount: mount,
+    refresh: refresh,
+    lastNotice: lastNotice,
+    rows: function () { return historyRows(); },
+    _test: {
+      buildRow: buildRow,
+      normalizeCourse: normalizeCourse,
+      visibleRows: visibleRows,
+      lastNotice: lastNotice,
+      setFilter: function (next) {
+        if (next.filter != null) filter = next.filter;
+        if (next.query != null) query = next.query;
+        if (next.period != null) period = next.period;
+        if (next.fromDate != null) fromDate = next.fromDate;
+        if (next.toDate != null) toDate = next.toDate;
+      },
+      setRows: function (list) { rows = list || []; },
+      historyRows: historyRows
+    }
+  };
 })();
