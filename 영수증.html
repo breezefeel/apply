@@ -2771,6 +2771,7 @@
       <section class="card no-print" id="smsPanel" hidden>
         <div class="reply-label"><span id="smsTitle">수강생 문자</span></div>
         <p class="cert-lead" id="smsLead">신청서 알림톡과 별도입니다. 과정을 고른 뒤 안내를 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.</p>
+        <p class="cert-lead" id="smsToneLead" hidden>안부·기념일 문자 기준: 과하게 정중한 표현을 피하고 친근한 해요체(:), !)로 작성 · 080 없는 비광고 순수 안부(혜택·할인 문구 제외)</p>
         <div class="sms-course-row" id="smsCourseRow" hidden>
           <span class="sms-course-label">과정</span>
           <div class="chips" id="smsCourses"></div>
@@ -7467,6 +7468,50 @@
       '',
       '문의: 전화 ' + b.phone
     ].join('\n') });
+    items.push({ id: 'greeting', label: '안부·기념일 인사 (비광고)', text: [
+      head,
+      '#{이름} 님, 안녕하세요 :)',
+      '오늘은 반가운 날이라 안부 인사드려요!',
+      '',
+      '요즘 잘 지내고 계신가요?',
+      '계절이 바뀌는 요즘 감기 조심하시고, 몸도 마음도 편안한 하루 보내셨으면 좋겠어요.',
+      '',
+      '행복한 하루 보내세요!'
+    ].join('\n') });
+    items.push({ id: 'seasonGroupA', label: '연말 안부 · 잔여 0 (이전 회원)', text: [
+      head,
+      '#{이름} 님, 안녕하세요 :)',
+      '오랜만에 안부 인사드려요! 그동안 함께해 주셔서 늘 고마운 마음이에요.',
+      '',
+      '어느덧 크리스마스가 코앞이네요. 요즘 잘 지내고 계신가요?',
+      '날씨가 많이 추운데 감기 조심하시고, 몸도 마음도 따뜻한 겨울 보내셨으면 좋겠어요.',
+      '',
+      '메리 크리스마스, 그리고 행복한 연말 보내세요!'
+    ].join('\n') });
+    items.push({ id: 'seasonGroupB', label: '연말 안부 · 60일 미방문 (휴면)', text: [
+      head,
+      '#{이름} 님, 안녕하세요 :)',
+      '한동안 못 뵈어서 어떻게 지내시나 궁금했어요!',
+      '',
+      '어느덧 크리스마스와 연말이네요. 요즘 몸 컨디션은 어떠세요?',
+      '추운 날엔 몸이 쉽게 굳으니까, 틈틈이 따뜻하게 풀어 주시면서 지내세요.',
+      '',
+      '남아 있는 회차는 편하실 때 언제든 다시 이어서 나오시면 됩니다.',
+      '따뜻한 크리스마스와 좋은 연말 보내세요!',
+      '',
+      b.smsName + ' ' + b.phone
+    ].join('\n') });
+    items.push({ id: 'seasonGroupC', label: '연말 안부 · 현재 방문 중', text: [
+      head,
+      '#{이름} 님, 안녕하세요 :)',
+      '',
+      '올 한 해 같이 운동하며 즐겁게 시간 보내 주셔서 정말 감사해요!',
+      '날씨가 부쩍 추워졌는데, 연말에도 감기 조심하시고 컨디션 잘 챙기세요.',
+      '',
+      '따뜻한 크리스마스와 행복한 연말 보내시길 바랍니다!',
+      '',
+      b.smsName + ' ' + b.phone
+    ].join('\n') });
     return items;
   }
   /* academy-sms:start */
@@ -7850,6 +7895,7 @@
         ? '신청서 알림톡과 별도입니다. 안내를 고른 뒤 내용을 고치고, 받을 사람을 이름과 연락처로 적은 다음 보내면 솔라피 문자로 나갑니다. 보내기 전에 확인 창이 한 번 뜹니다. 재등록·안부 같은 광고 문자는 맨 앞 (광고)와 끝 수신거부 문구가 있어야 보내집니다.'
         : '신청서 알림톡과 별도입니다. 과정을 고른 뒤 안내를 고치고, 받을 사람을 정한 다음 보내면 솔라피 문자로 나갑니다.';
     });
+    set('smsToneLead', function (el) { el.hidden = !member; });
     set('btnSmsLoad', function (el) { el.hidden = member; });
     set('btnSmsAll', function (el) { el.hidden = member; });
     set('smsPeople', function (el) { el.hidden = member; });
