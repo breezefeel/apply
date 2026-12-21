@@ -22,7 +22,10 @@ function boot(opts) {
   const calls = [];
   let upsertError = opts.upsertError || null;
   let deleteError = opts.deleteError || null;
+  let updateError = opts.updateError || null;
   let selectResult = opts.selectResult || { data: [], error: null };
+  let missingDeletedAt = !!opts.missingDeletedAt;
+  let lastSelect = '';
   let session = opts.session === undefined ? { user: { id: 'team' } } : opts.session;
   let n = 0;
   const saved = [];
@@ -88,9 +91,25 @@ function boot(opts) {
                 }
               };
             },
-            select: function () { return api; },
+            update: function (patch) {
+              return {
+                eq: function (col, id) {
+                  calls.push({ op: 'update', table: table, patch: patch, col: col, id: id });
+                  if (missingDeletedAt) {
+                    return Promise.resolve({ error: { code: '42703', message: 'column issue_history.deleted_at does not exist' } });
+                  }
+                  return Promise.resolve({ error: updateError });
+                }
+              };
+            },
+            select: function (cols) { lastSelect = String(cols || ''); return api; },
             order: function () { return api; },
-            limit: function () { return Promise.resolve(selectResult); }
+            limit: function () {
+              if (missingDeletedAt && lastSelect.indexOf('deleted_at') !== -1) {
+                return Promise.resolve({ data: null, error: { code: '42703', message: 'column issue_history.deleted_at does not exist' } });
+              }
+              return Promise.resolve(selectResult);
+            }
           };
           return api;
         }
@@ -108,7 +127,8 @@ function boot(opts) {
     html: function (id) { return document.getElementById(id || 'receiptIssueHistoryBody').innerHTML; },
     setUpsertError: function (err) { upsertError = err; },
     setSelect: function (res) { selectResult = res; },
-    setSession: function (value) { session = value; }
+    setSession: function (value) { session = value; },
+    setMissingDeletedAt: function (value) { missingDeletedAt = !!value; }
   };
 }
 
@@ -228,9 +248,14 @@ async function queuedWhileMissing() {
   assert.strictEqual(loaded.recipient, '홍성은');
 
   await held.h.api.remove(ids[0]);
+  const hideCalls = held.h.calls.filter(function (call) { return call.op === 'update' && call.patch && call.patch.deleted_at; });
+  assert.ok(hideCalls.length >= 1);
+  assert.strictEqual(hideCalls[hideCalls.length - 1].id, ids[0]);
   const deleteCalls = held.h.calls.filter(function (call) { return call.op === 'delete'; });
-  assert.ok(deleteCalls.length >= 1);
-  assert.deepStrictEqual(deleteCalls[deleteCalls.length - 1].ids, [ids[0]]);
+  assert.strictEqual(deleteCalls.length, 0);
+  await held.h.api.restore(ids[0]);
+  const restoreCalls = held.h.calls.filter(function (call) { return call.op === 'update' && call.patch && call.patch.deleted_at === null; });
+  assert.ok(restoreCalls.length >= 1);
 
   const offline = boot({ session: null });
   offline.api.mount('receiptIssueHistoryBody', { kinds: ['receipt'] });
@@ -244,8 +269,8 @@ async function queuedWhileMissing() {
   assert.ok(offline.html().indexOf('오프라인') !== -1);
 
   const receipt = fs.readFileSync(path.join(root, '영수증.html'), 'utf8');
-  assert.ok(receipt.indexOf('issue-history.js?v=1') !== -1);
-  assert.ok(receipt.indexOf('sms-history.js?v=3') !== -1);
+  assert.ok(receipt.indexOf('issue-history.js?v=2') !== -1);
+  assert.ok(receipt.indexOf('sms-history.js?v=4') !== -1);
   assert.ok(receipt.indexOf('id="btnSaveHistory"') !== -1);
   assert.ok(receipt.indexOf('id="receiptIssueHistoryBody"') !== -1);
   assert.ok(receipt.indexOf('id="certIssueHistoryBody"') !== -1);
@@ -258,6 +283,7 @@ async function queuedWhileMissing() {
   assert.ok(index.indexOf('관리지원') !== -1);
 
   const sql = fs.readFileSync(path.join(root, 'supabase/issue-history.sql'), 'utf8');
+  assert.ok(sql.indexOf('deleted_at timestamptz') !== -1);
   assert.ok(sql.indexOf('create table if not exists public.issue_history') !== -1);
   assert.ok(sql.indexOf('issue_history_issued_at_idx') !== -1);
   assert.ok(sql.indexOf('is_team_member()') !== -1);

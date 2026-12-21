@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>Re:Al 회원 관리</title>
-  <script src="sms-history.js?v=3"></script>
+  <script src="sms-history.js?v=4"></script>
   <meta name="theme-color" content="#1e3a6e">
   <style>
     :root {
@@ -8622,13 +8622,23 @@
       );
     }
 
+    function memberSmsCourse_(m) {
+      var raw = String((m && (m.branch || (m.applicationPrefill && m.applicationPrefill.branch))) || '').trim();
+      if (!raw && typeof state !== 'undefined' && state.selected) {
+        raw = String(state.selected.branch || '').trim();
+      }
+      if (/인천|작전/.test(raw) || raw === 'incheon') return 'incheon';
+      if (/약수/.test(raw) || raw === 'yaksu') return 'yaksu';
+      return '';
+    }
+
     function rememberSentMessage_(m, body, label, channel) {
       if (!window.SmsHistory || !String(body || '').trim()) return;
       var phone = String((m && (m.phoneDigits || m.phone)) || '').replace(/\D/g, '');
       try {
         Promise.resolve(SmsHistory.record({
           audience: 'member',
-          course: '',
+          course: memberSmsCourse_(m),
           label: label || '',
           channel: channel === 'sms' ? 'sms' : 'alimtalk',
           body: String(body),

@@ -528,6 +528,23 @@
     margin: 8px 0 0; font-size: 12px; font-weight: 700; color: #92400e;
   }
   .unbooked-card.is-incheon .unbooked-dates { color: #1e4e6b; }
+  .unbooked-sms {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+  }
+  .unbooked-sms .btn { height: 34px; font-size: 12px; padding: 0 12px; }
+  .unbooked-noticed {
+    display: inline-flex; align-items: center; border-radius: 999px;
+    background: #ecfdf3; color: #166534; font-size: 12px; font-weight: 800;
+    padding: 4px 10px;
+  }
+  .doc-close-card { margin-top: 12px; }
+  .doc-close-row {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+    padding: 8px 0; border-top: 1px solid #eee6d8;
+  }
+  .doc-close-row:first-of-type { border-top: 0; }
+  .doc-close-row label { display: flex; align-items: center; gap: 8px; font-weight: 750; }
+  .doc-close-row small { color: var(--mute); font-weight: 650; }
   .unbooked-last { margin: 8px 0 0; font-size: 12px; font-weight: 700; color: #92400e; }
 
   .docs-work-tabs {
@@ -946,6 +963,15 @@
     margin: 0; padding: 0 10px 10px; white-space: pre-wrap; font: inherit;
     font-size: 13px; line-height: 1.55; color: var(--ink);
   }
+  .sms-history-search,
+  .sms-history-date {
+    border: 1px solid #e2ddd3; background: #fff; border-radius: 10px;
+    padding: 8px 10px; font: inherit; color: var(--ink);
+  }
+  .sms-history-search { flex: 1 1 180px; }
+  .sms-history-date { flex: 0 0 138px; }
+  .sms-history-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; }
+  .sms-history-more { width: 100%; margin-top: 8px; }
   .issue-history { margin-top: 16px; }
   .issue-history-login { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
   .issue-history-login input,
@@ -961,7 +987,9 @@
     border: 1px solid #e2ddd3; background: #fff; color: var(--ink);
     border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700;
   }
+  .issue-history-chip.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .issue-history-item { border: 1px solid #e2ddd3; border-radius: 12px; background: #fff; margin-top: 6px; }
+  .issue-history-item.is-hidden { background: #f7f5f0; }
   .issue-history-sum {
     display: block; width: 100%; text-align: left; border: 0; background: transparent;
     padding: 8px 10px 4px; cursor: pointer; color: var(--ink);
@@ -2634,6 +2662,7 @@
         </div>
         <div class="cert-actions">
           <button type="button" class="btn btn-ghost" id="btnSmsCopy">복사</button>
+          <button type="button" class="btn btn-ghost" id="btnSmsReset">기본값 복원</button>
           <button type="button" class="btn btn-print" id="btnSmsSend">보내기</button>
         </div>
         <p class="ocr-status" id="smsStatus"></p>
@@ -3561,6 +3590,7 @@
             <button type="button" class="btn btn-print" id="btnDocSavePerson">저장하기</button>
             <button type="button" class="btn btn-ghost" id="btnDocPayDone">모두 지급 완료</button>
           </div>
+          <div class="doc-close-card" id="docPayCloseBox"></div>
         </section>
         </div>
 
@@ -3578,6 +3608,7 @@
             <div><b>원천세 마감</b><span id="docDueWithhold">—</span></div>
             <div><b>간이지급명세서 마감</b><span id="docDueSimple">—</span></div>
           </div>
+          <div class="doc-close-card" id="docTaxCloseBox"></div>
           <div class="doc-links" style="margin-top:12px;">
             <a class="btn btn-ghost" href="https://www.hometax.go.kr/" target="_blank" rel="noopener noreferrer">홈택스 로그인</a>
             <a class="btn btn-print" id="linkWithhold" href="https://www.hometax.go.kr/websquare/websquare.html?w2xPath=/ui/pp/index_pp.xml&amp;tmIdx=41&amp;tm2lIdx=4106000000&amp;tm3lIdx=4106010000" target="_blank" rel="noopener noreferrer">원천징수이행상황신고서</a>
@@ -3687,8 +3718,8 @@
 
   <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
-<script src="sms-history.js?v=3"></script>
-<script src="issue-history.js?v=1"></script>
+<script src="sms-history.js?v=4"></script>
+<script src="issue-history.js?v=2"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script src="eval-sheet.js?v=3"></script>
 <script>
@@ -3903,7 +3934,7 @@
     $('vOrg').textContent = o.name;
     $('vTag').textContent = o.tag;
     $('vLogo').alt = o.name;
-    $('vNo').textContent = o.prefix + '-' + ymd;
+    $('vNo').textContent = currentReceiptNo_();
     $('vIssue').textContent = fmtDate($('issueDate').value);
     $('vPlace').textContent = o.place;
     $('vPayDate').textContent = fmtDate($('payDate').value);
@@ -3948,6 +3979,7 @@
 
   function switchOrg(id) {
     persist();
+    receiptNoLock = '';
     orgId = id;
     var all = loadAll();
     all.orgId = id;
@@ -7121,7 +7153,12 @@
   var SMS_WAY = 'https://blog.naver.com/allenjoy/224307689748';
   var smsTemplateId = {};
   var smsCourseId = {};
+  var SMS_EDITS_KEY = 'rm_sms_template_edits';
   var smsEdits = {};
+  try { smsEdits = JSON.parse(localStorage.getItem(SMS_EDITS_KEY) || '{}') || {}; } catch (eSmsEdits) { smsEdits = {}; }
+  function saveSmsEdits_() {
+    try { localStorage.setItem(SMS_EDITS_KEY, JSON.stringify(smsEdits || {})); } catch (eSaveSms) {}
+  }
   var smsPeople = [];
   var smsChecked = {};
   var smsBound = false;
@@ -7863,13 +7900,16 @@
           Promise.resolve(SmsHistory.record({
             audience: isMemberBranch() ? 'member' : 'student',
             course: consultBranch,
-            label: smsCurrentLabel(),
+            label: window._unbookedSmsTarget ? '미예약 안내' : smsCurrentLabel(),
             channel: 'sms',
             body: base,
             recipients: doneTargets,
             sentCount: sentTotal,
             failed: failedAll
-          })).catch(function () {});
+          })).then(function () {
+            window._unbookedSmsTarget = null;
+            if (unbookedRows.length) paintUnbookedRows_();
+          }).catch(function () {});
         } catch (eHist) {}
       }
     }).catch(function () {
@@ -7878,13 +7918,36 @@
       setSmsStatus('시트에 연결하지 못했습니다.');
     });
   }
+  function reuseSmsHistory_(row) {
+    if (!row) return;
+    var ta = $('smsText');
+    if (ta) {
+      ta.value = row.body || '';
+      smsEdits[smsEditKey(smsCurrentId())] = ta.value;
+      saveSmsEdits_();
+      paintSmsCount();
+    }
+    var extra = $('smsExtra');
+    if (extra && row.recipients && row.recipients.length) {
+      extra.value = row.recipients.map(function (p) {
+        var phone = formatSmsPhone(p.phone);
+        return ((p.name || '') + ' ' + phone).trim();
+      }).join('\n');
+    }
+    setSmsStatus('보낸 기록의 내용을 불러왔습니다. 확인한 뒤 보내 주세요.');
+    if (ta) ta.focus();
+  }
   function bindSms() {
     if (smsBound || !$('smsPanel')) return;
     smsBound = true;
-    if (window.SmsHistory) SmsHistory.mount('smsHistory', { course: function () { return consultBranch; } });
+    if (window.SmsHistory) SmsHistory.mount('smsHistory', {
+      course: function () { return consultBranch; },
+      onReuse: reuseSmsHistory_
+    });
     $('smsPanel').addEventListener('input', function (e) {
       if (e.target.id === 'smsText') {
         smsEdits[smsEditKey(smsCurrentId())] = e.target.value;
+        saveSmsEdits_();
         paintSmsCount();
       }
       if (e.target.id === 'smsOptout') {
@@ -7905,6 +7968,7 @@
       if (courseBtn) {
         var taCourse = $('smsText');
         if (taCourse) smsEdits[smsEditKey(smsCurrentId())] = taCourse.value;
+        saveSmsEdits_();
         smsCourseId[consultBranch] = courseBtn.getAttribute('data-sms-course');
         paintSmsTemplates();
         return;
@@ -7913,10 +7977,19 @@
         copyText(($('smsText') && $('smsText').value) || '');
         return;
       }
+      if (e.target.closest('#btnSmsReset')) {
+        var resetKey = smsEditKey(smsCurrentId());
+        delete smsEdits[resetKey];
+        saveSmsEdits_();
+        paintSmsTemplates();
+        setSmsStatus('이 안내 문구를 기본값으로 되돌렸습니다.');
+        return;
+      }
       var tmpl = e.target.closest('[data-sms-template]');
       if (tmpl) {
         var ta = $('smsText');
         if (ta) smsEdits[smsEditKey(smsCurrentId())] = ta.value;
+        saveSmsEdits_();
         smsTemplateId[consultBranch] = tmpl.getAttribute('data-sms-template');
         paintSmsTemplates();
         return;
@@ -8297,6 +8370,7 @@
     });
     if (!DOC_PAYERS[d.payerId]) d.payerId = 'tree';
     if (!DOC_PAYERS[d.taxPayerId]) d.taxPayerId = d.payerId;
+    if (!d.monthClose || typeof d.monthClose !== 'object') d.monthClose = {};
     if (!Array.isArray(d.hiddenPayers)) d.hiddenPayers = [];
     d.hiddenPayers = d.hiddenPayers.filter(function (id) { return !!DOC_PAYERS[id]; });
     if (ensureStaffDocs(d)) {
@@ -8406,6 +8480,7 @@
       if (!Array.isArray(raw.buckets[k].pays)) raw.buckets[k].pays = [];
     });
     if (!DOC_PAYERS[raw.payerId]) raw.payerId = 'tree';
+    if (!raw.monthClose || typeof raw.monthClose !== 'object') raw.monthClose = {};
     ensureStaffDocs(raw);
     return raw;
   }
@@ -9279,6 +9354,107 @@
     }).join('');
     $('docPeopleChips').innerHTML = html;
   }
+  /* month-close:start */
+  function monthCloseOf_(d, ym) {
+    d = d || {};
+    ym = String(ym || '');
+    if (!d.monthClose || typeof d.monthClose !== 'object') d.monthClose = {};
+    if (!d.monthClose[ym] || typeof d.monthClose[ym] !== 'object') {
+      d.monthClose[ym] = { staff: {}, withhold: {}, simple: {}, wetax: {} };
+    }
+    var row = d.monthClose[ym];
+    if (!row.staff || typeof row.staff !== 'object') row.staff = {};
+    ['withhold', 'simple', 'wetax'].forEach(function (key) {
+      if (!row[key] || typeof row[key] !== 'object') row[key] = {};
+    });
+    return row;
+  }
+  function monthStaffPaidList_(d, ym) {
+    var seen = {};
+    var list = [];
+    function add(pid, name) {
+      if (!pid || seen[pid]) return;
+      seen[pid] = true;
+      list.push({ pid: pid, name: name || pid });
+    }
+    Object.keys(STAFF).forEach(function (k) {
+      add(STAFF[k].id, STAFF[k].name);
+    });
+    docsPeople(d).forEach(function (p) { add(p.id, p.name); });
+    ['tree', 'incheon', 'other'].forEach(function (payer) {
+      ((d.buckets && d.buckets[payer] && d.buckets[payer].pays) || []).forEach(function (pay) {
+        if (pay && pay.ym === ym) {
+          var person = findPerson(d, pay.pid);
+          add(pay.pid, person && person.name);
+        }
+      });
+    });
+    return list;
+  }
+  function markMonthPaid_(d, ym, day) {
+    var row = monthCloseOf_(d, ym);
+    monthStaffPaidList_(d, ym).forEach(function (person) {
+      row.staff[person.pid] = { paid: true, paidAt: day || todayISO() };
+    });
+    return row;
+  }
+  function setMonthCloseFlag_(d, ym, key, done, day) {
+    var row = monthCloseOf_(d, ym);
+    if (key === 'staff') return row;
+    row[key] = { done: !!done, doneAt: done ? (day || todayISO()) : '' };
+    return row;
+  }
+  function setStaffPaidFlag_(d, ym, pid, done, day) {
+    var row = monthCloseOf_(d, ym);
+    row.staff[pid] = { paid: !!done, paidAt: done ? (day || todayISO()) : '' };
+    return row;
+  }
+  function monthCloseHtml_(d, ym, mode) {
+    var row = monthCloseOf_(d, ym);
+    var staffHtml = monthStaffPaidList_(d, ym).map(function (person) {
+      var st = row.staff[person.pid] || {};
+      return '<div class="doc-close-row">' +
+        '<label><input type="checkbox" data-close-staff="' + String(person.pid).replace(/"/g, '') + '"' + (st.paid ? ' checked' : '') + '> ' +
+        String(person.name || '').replace(/</g, '&lt;') + ' 지급 완료</label>' +
+        '<small>' + (st.paid && st.paidAt ? ('완료일 ' + st.paidAt) : '아직 미완료') + '</small>' +
+      '</div>';
+    }).join('');
+    function taxRow(key, label) {
+      var st = row[key] || {};
+      return '<div class="doc-close-row">' +
+        '<label><input type="checkbox" data-close-tax="' + key + '"' + (st.done ? ' checked' : '') + '> ' + label + '</label>' +
+        '<small>' + (st.done && st.doneAt ? ('완료일 ' + st.doneAt) : '아직 미완료') + '</small>' +
+      '</div>';
+    }
+    var taxHtml = taxRow('withhold', '원천세 신고 완료') + taxRow('simple', '간이지급명세서 신고 완료') + taxRow('wetax', '위택스 신고 완료');
+    return '<div class="card-title">' + ym + ' 월 마감</div>' +
+      '<p class="hint">지급연월별로 저장됩니다. 민감 정보는 넣지 않습니다.</p>' +
+      (mode === 'tax' ? taxHtml + staffHtml : staffHtml + taxHtml);
+  }
+  /* month-close:end */
+  function currentCloseYm_() {
+    if (docsWorkMode === 'tax' && $('docTaxYearMonth') && $('docTaxYearMonth').value) return $('docTaxYearMonth').value;
+    return ($('docYearMonth') && $('docYearMonth').value) || prevMonthValue();
+  }
+  function renderMonthClose_() {
+    var d = loadDocs();
+    var ym = currentCloseYm_();
+    var payBox = $('docPayCloseBox');
+    var taxBox = $('docTaxCloseBox');
+    if (payBox) payBox.innerHTML = monthCloseHtml_(d, ym, 'pay');
+    if (taxBox) taxBox.innerHTML = monthCloseHtml_(d, ym, 'tax');
+  }
+  function onMonthCloseChange_(e) {
+    var staff = e.target && e.target.getAttribute && e.target.getAttribute('data-close-staff');
+    var tax = e.target && e.target.getAttribute && e.target.getAttribute('data-close-tax');
+    if (!staff && !tax) return;
+    var d = loadDocs();
+    var ym = currentCloseYm_();
+    if (staff) setStaffPaidFlag_(d, ym, staff, !!e.target.checked, todayISO());
+    if (tax) setMonthCloseFlag_(d, ym, tax, !!e.target.checked, todayISO());
+    saveDocs(d);
+    renderMonthClose_();
+  }
   function renderTaxBox() {
     var tax = withholdOf(parseAmount($('docAmount').value));
     $('docIncomeVal').textContent = tax.income ? fmtWon(tax.income) : '—';
@@ -9612,6 +9788,7 @@
     renderDocNotes();
     renderPrintSheet();
     syncWithholdBlock();
+    renderMonthClose_();
     setDocEditing(docFormEditing);
   }
   function fillPerson(p) {
@@ -10126,6 +10303,7 @@
       var ym = withholdMonth();
       $('docDueWithhold').textContent = shiftMonthLabel(ym, 10);
       $('docDueSimple').textContent = shiftMonthLabel(ym, 'end');
+      renderMonthClose_();
     });
     $('docPeopleChips').addEventListener('click', function (e) {
       var c = e.target.closest('[data-pid]');
@@ -10186,11 +10364,14 @@
     $('btnDocPayDone').addEventListener('click', function () {
       if (payReady()) savePerson();
       var d = loadDocs();
+      var ym = ($('docYearMonth') && $('docYearMonth').value) || prevMonthValue();
+      markMonthPaid_(d, ym, todayISO());
       d.taxPayerId = d.payerId;
       saveDocs(d);
-      setDocsWork('tax');
-      flashToast('세금 신고로 이동합니다');
+      renderMonthClose_();
+      flashToast(ym + ' 지급 완료로 저장했습니다');
     });
+    document.addEventListener('change', onMonthCloseChange_);
     if ($('btnPayslip')) $('btnPayslip').addEventListener('click', openPayslip_);
     if ($('btnPayslipPrint')) $('btnPayslipPrint').addEventListener('click', printPayslip_);
     if ($('btnPayslipPng')) $('btnPayslipPng').addEventListener('click', savePayslipImage_);
@@ -10422,7 +10603,11 @@
   function renderUnbookedList_(data) {
     unbookedRows = (data && data.rows) || [];
     unbookedInstFilter = '';
-    paintUnbookedRows_();
+    if (window.SmsHistory && SmsHistory.refresh) {
+      SmsHistory.refresh().then(function () { paintUnbookedRows_(); }, function () { paintUnbookedRows_(); });
+    } else {
+      paintUnbookedRows_();
+    }
   }
   function paintUnbookedRows_() {
     var summary = $('unbookedSummary');
@@ -10473,11 +10658,47 @@
         '<div><dt>예약되지 않은 횟수</dt>' + (overBooked
           ? '<dd style="font-size:12px;color:#b91c1c;">초과예약 확인 필요</dd>'
           : '<dd>' + escHtml_(typeof row.unbookedLabel === 'string' && row.unbookedLabel ? row.unbookedLabel : row.unbooked) + '</dd>') + '</div>' +
-        '</dl>' + dates + '</article>';
+        '</dl>' + dates + unbookedSmsHtml_(row) + '</article>';
     }).join('') + '</div>';
     resetUnbookedButton_();
   }
+  function unbookedNotice_(row) {
+    if (!window.SmsHistory || !SmsHistory.lastNotice) return null;
+    try { return SmsHistory.lastNotice(row && row.name, row && row.phone); } catch (eNotice) { return null; }
+  }
+  function unbookedSmsHtml_(row) {
+    var notice = unbookedNotice_(row);
+    var badge = notice && notice.day
+      ? '<span class="unbooked-noticed">안내함 · ' + escHtml_(notice.day) + '</span>'
+      : '';
+    return '<div class="unbooked-sms">' +
+      '<button type="button" class="btn btn-ghost unbooked-sms-btn" data-unbooked-sms="1"' +
+        ' data-name="' + escHtml_(row.name || '') + '"' +
+        ' data-phone="' + escHtml_(row.phone || '') + '"' +
+        ' data-branch="' + escHtml_(row.branch || '') + '">문자 쓰기</button>' +
+      badge +
+    '</div>';
+  }
+  function openUnbookedSms_(btn) {
+    var name = (btn.getAttribute('data-name') || '').trim();
+    var phone = (btn.getAttribute('data-phone') || '').trim();
+    var branch = btn.getAttribute('data-branch') || '';
+    consultBranch = /인천|작전/.test(branch) ? 'incheon' : 'yaksu';
+    window._unbookedSmsTarget = { name: name, phone: phone, branch: consultBranch };
+    renderConsultBranch();
+    setAppTab('consult');
+    var extra = $('smsExtra');
+    if (extra) extra.value = (name + ' ' + formatSmsPhone(phone)).trim();
+    var panel = $('smsPanel');
+    if (panel && panel.scrollIntoView) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setSmsStatus((name || '회원') + ' 님 문자를 작성합니다. 내용을 확인한 뒤 보내 주세요.');
+  }
   function onUnbookedBodyClick_(ev) {
+    var smsBtn = ev.target.closest && ev.target.closest('[data-unbooked-sms]');
+    if (smsBtn) {
+      openUnbookedSms_(smsBtn);
+      return;
+    }
     var clearBtn = ev.target.closest && ev.target.closest('.unbooked-filter-clear');
     if (clearBtn) {
       unbookedInstFilter = '';
@@ -12927,10 +13148,15 @@
       if (!filling && (k === 'svcName' || k === 'svcDesc' || k === 'sessions' || k === 'amount')) {
         renderChips('custom');
       }
+      if (!filling && k === 'issueDate') receiptNoLock = '';
       persist();
       render();
     });
-    el.addEventListener('change', function () { persist(); render(); });
+    el.addEventListener('change', function () {
+      if (!filling && k === 'issueDate') receiptNoLock = '';
+      persist();
+      render();
+    });
   });
 
   var PLAN_META_KEY = 'rm-plan-community-8';
@@ -15178,16 +15404,28 @@
   function applyReceiptPrintTitle() {
     if (document.body.classList.contains('mode-receipt')) document.title = receiptPdfName();
   }
+  function withReceiptHistory_(thenDo) {
+    var ready = (window.IssueHistory && IssueHistory.refresh)
+      ? IssueHistory.refresh()
+      : Promise.resolve();
+    return Promise.resolve(ready).then(thenDo, thenDo);
+  }
   if ($('btnPrint')) {
     $('btnPrint').addEventListener('click', function () {
-      applyReceiptPrintTitle();
-      recordReceiptHistory_('print');
-      window.print();
+      withReceiptHistory_(function () {
+        if (!confirmDuplicateReceipt_()) return;
+        applyReceiptPrintTitle();
+        recordReceiptHistory_('print');
+        window.print();
+      });
     });
   }
   if ($('btnSaveHistory')) {
     $('btnSaveHistory').addEventListener('click', function () {
-      recordReceiptHistory_('save');
+      withReceiptHistory_(function () {
+        if (!confirmDuplicateReceipt_()) return;
+        recordReceiptHistory_('save');
+      });
     });
   }
   window.addEventListener('beforeprint', function () {
@@ -15220,12 +15458,43 @@
     if (!window.IssueHistory || !IssueHistory.record) return;
     try { IssueHistory.record(entry); } catch (eIssue) {}
   }
+  var receiptNoLock = '';
+  function currentReceiptNo_() {
+    if (receiptNoLock) return receiptNoLock;
+    var o = ORGS[orgId] || {};
+    var ymd = String((($('issueDate') && $('issueDate').value) || todayISO())).replace(/-/g, '');
+    if (window.IssueHistory && IssueHistory.nextReceiptNo) {
+      return IssueHistory.nextReceiptNo(o.prefix || '', ymd, orgId);
+    }
+    return (o.prefix || '') + '-' + ymd;
+  }
+  function confirmDuplicateReceipt_() {
+    persist();
+    var data = readForm();
+    if (!window.IssueHistory || !IssueHistory.findDuplicateReceipts) return true;
+    var dups = [];
+    try {
+      dups = IssueHistory.findDuplicateReceipts({
+        recipient: data.clientName,
+        amount: data.amount,
+        payDate: data.payDate,
+        orgId: orgId
+      }) || [];
+    } catch (eDup) { dups = []; }
+    if (!dups.length) return true;
+    var first = dups[0] || {};
+    return window.confirm(
+      '같은 회원명·금액·결제일의 영수증이 이미 있습니다.\n\n' +
+      (first.recipient || data.clientName || '') +
+      (first.doc_no ? ' · ' + first.doc_no : '') +
+      (first.issue_date ? ' · ' + first.issue_date : '') +
+      '\n\n그래도 진행할까요?'
+    );
+  }
   function recordReceiptHistory_(action) {
     persist();
     var data = readForm();
-    var o = ORGS[orgId] || {};
-    var ymd = String(data.issueDate || todayISO()).replace(/-/g, '');
-    var receiptNo = (o.prefix || '') + '-' + ymd;
+    var receiptNo = currentReceiptNo_();
     recordIssue_({
       kind: 'receipt',
       action: action || 'save',
@@ -15374,8 +15643,11 @@
       }
       writeForm(snap);
       if (opts.reissue) {
+        receiptNoLock = '';
         if ($('issueDate')) $('issueDate').value = todayISO();
         if ($('payDate')) $('payDate').value = todayISO();
+      } else {
+        receiptNoLock = snap.receiptNo || row.doc_no || '';
       }
       persist();
       render();
@@ -15512,6 +15784,7 @@
     IssueHistory.mount('brochureIssueHistoryBody', { root: 'brochureIssueHistory', kinds: ['brochure'] });
     IssueHistory.mount('signIssueHistoryBody', { root: 'signIssueHistory', kinds: ['sign'] });
     IssueHistory.mount('plaqueIssueHistoryBody', { root: 'plaqueIssueHistory', kinds: ['plaque'] });
+    IssueHistory.refresh().then(function () { render(); }, function () { render(); });
   }
 })();
 </script>
