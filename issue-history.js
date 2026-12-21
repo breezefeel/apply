@@ -564,8 +564,9 @@
                 '<option value="tree"' + (mount.org === 'tree' ? ' selected' : '') + '>힐링트리</option>' +
               '</select>'
             : '') +
-          '<button type="button" class="issue-history-chip' + (mount.showDeleted ? ' is-on' : '') + '" data-issue-deleted>' +
-            (mount.showDeleted ? '숨긴 항목 닫기' : '삭제됨 보기(숨긴 항목)') +
+          '<button type="button" class="issue-history-chip' + (mount.showDeleted ? ' is-on' : '') + '" data-issue-deleted title="' +
+            (mount.showDeleted ? '숨긴 항목 닫기' : '삭제됨 보기(숨긴 항목)') + '">' +
+            (mount.showDeleted ? '숨긴 항목 닫기' : '삭제됨 보기') +
             (hiddenCount ? ' · ' + hiddenCount : '') +
           '</button>' +
           (sess ? '<button type="button" class="issue-history-chip" data-issue-logout>로그아웃</button>' : '') +
@@ -640,6 +641,7 @@
       }
       var restoreBtn = e.target.closest('[data-issue-restore]');
       if (restoreBtn) {
+        mount.showDeleted = false;
         restore(restoreBtn.getAttribute('data-issue-restore'));
         return;
       }

@@ -321,7 +321,8 @@ function bootSms(opts) {
 
   const issueJs = fs.readFileSync(path.join(root, 'issue-history.js'), 'utf8');
   const smsJs = fs.readFileSync(path.join(root, 'sms-history.js'), 'utf8');
-  assert.ok(issueJs.indexOf('삭제됨 보기(숨긴 항목)') !== -1);
+  assert.ok(issueJs.indexOf('삭제됨 보기') !== -1);
+  assert.ok(issueJs.indexOf('숨긴 항목') !== -1);
   assert.ok(issueJs.indexOf('data-issue-restore') !== -1);
   assert.ok(smsJs.indexOf('이 내용으로 다시 쓰기') !== -1);
   assert.ok(smsJs.indexOf('data-sms-more') !== -1);
