@@ -1425,6 +1425,7 @@
     body:not(.printing-docs):not(.printing-plan) #panelDocs,
     body:not(.printing-docs):not(.printing-plan) #panelPlan,
     body:not(.printing-docs):not(.printing-plan) #panelUnbooked,
+    body:not(.printing-docs):not(.printing-plan) #panelLog,
     body:not(.printing-docs):not(.printing-plan) #panelPrice,
     body:not(.printing-docs):not(.printing-plan) #panelBrochure,
     body:not(.printing-docs):not(.printing-plan) #panelSign,
@@ -2551,6 +2552,40 @@
     #panelSign .sign-wrap,
     #panelPlaque .plaque-wrap { grid-template-columns: 1fr; }
   }
+  body.mode-log #centerChipRow .chip-group-label,
+  body.mode-log #centerChipRow [data-branch],
+  body.mode-log #centerChipRow .chip-sep,
+  body.mode-log #courseChipRow,
+  body.mode-log #pageSub { display: none; }
+  body.mode-log .receipt-dock { display: none; }
+  body.mode-log .app { max-width: 920px; }
+  .work-badges { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 0 10px 8px; }
+  .work-badge { font-size: 11px; font-weight: 800; border-radius: 999px; padding: 3px 8px; background: #f4f1ea; }
+  .work-badge-status.is-review { background: #fff4d6; }
+  .work-badge-status.is-done { background: #e5f6ea; }
+  .work-select { height: 30px; border: 1px solid #e2ddd3; border-radius: 8px; font-size: 12px; font-weight: 700; }
+  .work-log-tools { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .work-log-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  #workLogQuery { display: block; height: 42px; min-height: 42px; max-height: 42px; width: 100%; box-sizing: border-box; border: 1px solid #e2ddd3; border-radius: 10px; padding: 0 12px; font-size: 14px; line-height: 42px; background: #fff; }
+  .link-edit-row { width: 100%; }
+  .links-group-title .btn-sm { margin: 2px 2px 0 0; }
+  .price-drift { margin: 8px 0 12px; padding: 10px 12px; border-radius: 12px; background: #fff4d6; border: 1px solid #f0c36a; color: #7a4b00; font-size: 13px; font-weight: 700; }
+  .price-drift ul { margin: 6px 0 0; padding-left: 18px; }
+  .asset-version-item { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding: 8px; border: 1px solid #e2ddd3; border-radius: 10px; background: #fff; }
+  .asset-version-item small { color: var(--mute); font-weight: 700; }
+  .asset-version-save, .link-add-row, .link-board-tools, .link-edit-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .link-add-row input, .link-lead-edit input, .asset-version-save input { flex: 1 1 120px; height: 34px; border: 1px solid #e2ddd3; border-radius: 8px; padding: 0 8px; }
+  .link-card { flex-wrap: wrap; }
+  .payroll-conflict { position: fixed; inset: 0; z-index: 90; background: rgba(18,20,26,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .payroll-conflict[hidden] { display: none; }
+  .payroll-conflict-card { background: #fff; border-radius: 16px; padding: 16px; max-width: 720px; width: 100%; max-height: 86vh; overflow: auto; }
+  .payroll-conflict-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin: 10px 0; }
+  .payroll-conflict-table th, .payroll-conflict-table td { border-bottom: 1px solid #eee; text-align: left; padding: 6px 4px; }
+  .payroll-snap-item { display: flex; justify-content: space-between; gap: 8px; align-items: center; margin-top: 6px; }
+  @media (max-width: 520px) {
+    .work-select { flex: 1 1 120px; }
+    .payroll-conflict-table { font-size: 11.5px; }
+  }
 </style>
 </head>
 <body class="mode-consult">
@@ -2592,6 +2627,7 @@
         <button type="button" class="app-tab" data-app="unbooked" id="appTabUnbooked">미예약 확인</button>
         <button type="button" class="app-tab" data-app="plan" id="appTabPlan">포스터·제안서</button>
         <button type="button" class="app-tab" data-app="receipt" id="appTabReceipt">영수증</button>
+        <button type="button" class="app-tab" data-app="log" id="appTabLog">기록</button>
       </nav>
     </div>
     <div class="nav-level nav-level-offer no-print" id="offerNavWrap" hidden>
@@ -2628,6 +2664,7 @@
           <span>FAQ</span>
         </div>
         <div class="faq-tabs" id="faqTabs"></div>
+        <div id="priceDriftFaq" hidden></div>
         <textarea class="reply-box is-copy" id="faqText" readonly title="누르면 복사됩니다" placeholder="버튼을 누르면 멘트가 여기에 나타납니다. 멘트를 누르면 복사됩니다."></textarea>
         <img id="priceSheetImg" alt="" hidden>
       </section>
@@ -2840,6 +2877,14 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <div id="panelLog" class="panel">
+      <section class="card no-print">
+        <div class="reply-label"><span>기록</span></div>
+        <p class="cert-lead">문자, 영수증·자료, 미예약 안내, 급여·세금 월 마감을 시간순으로 모읍니다. 주민등록번호와 계좌번호는 여기에 나오지 않습니다.</p>
+        <div id="workLogBody"></div>
+      </section>
     </div>
 
     <div id="panelUnbooked" class="panel">
@@ -3211,10 +3256,12 @@
             <button type="button" class="chip active" data-price-branch="yaksu">약수</button>
             <button type="button" class="chip" data-price-branch="incheon">인천</button>
           </div>
+          <div id="priceDriftCard" hidden></div>
           <div id="priceEditor"></div>
           <div class="price-actions">
             <button type="button" class="btn btn-ghost" id="btnPriceReset">이 지점 처음 금액</button>
           </div>
+          <div class="issue-history" id="priceVersionBox"></div>
           <div class="issue-history" id="priceIssueHistory">
             <div class="reply-label"><span>가격표 저장 이력</span></div>
             <p class="cert-lead">PNG·PDF로 저장한 가격표가 여기에 쌓입니다. 줄을 누르면 그때 금액으로 다시 엽니다.</p>
@@ -3241,6 +3288,7 @@
           <div class="price-actions">
             <button type="button" class="btn btn-ghost" id="btnBrochureReset">이 지점 처음 문구</button>
           </div>
+          <div class="issue-history" id="brochureVersionBox"></div>
           <div class="issue-history" id="brochureIssueHistory">
             <div class="reply-label"><span>브로셔 저장 이력</span></div>
             <p class="cert-lead">PNG·PDF로 저장한 브로셔가 여기에 쌓입니다. 줄을 누르면 그때 문구로 다시 엽니다.</p>
@@ -3476,6 +3524,7 @@
         <section class="card">
           <div class="doc-roster" id="docRoster"></div>
           <p class="hint" id="docFolderStatus">약수 스케줄 시트의 <b>강사급여</b> 탭에 저장됩니다. 월 칩 색은 발급 사업장입니다. 초록 힐링트리, 하늘색 리얼무브먼트, 회색 기타.</p>
+          <div id="payrollSnapBox"></div>
         </section>
 
         <section class="card">
@@ -3719,8 +3768,10 @@
 
   <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
+<div class="payroll-conflict no-print" id="payrollConflict" hidden></div>
 <script src="sms-history.js?v=4"></script>
 <script src="issue-history.js?v=2"></script>
+<script src="ops-track.js?v=1"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script src="eval-sheet.js?v=3"></script>
 <script>
@@ -8381,9 +8432,15 @@
   }
   function saveDocs(d) {
     stripStaffSecrets(d);
+    var prev = null;
+    try { prev = JSON.parse(localStorage.getItem(DOCS_STORE) || 'null'); } catch (ePrev) { prev = null; }
+    if (prev && window.OpsTrack && OpsTrack.payrollFingerprint(prev) !== OpsTrack.payrollFingerprint(d)) {
+      OpsTrack.rememberPayrollSnapshot(prev, { source: 'local', note: '저장 직전' });
+    }
     d.savedAt = Date.now();
     localStorage.setItem(DOCS_STORE, JSON.stringify(d));
     schedulePayrollSheetSave(d);
+    renderPayrollSnaps_();
   }
   function setSheetStatus(kind, extra) {
     var el = $('docFolderStatus');
@@ -8427,22 +8484,52 @@
       }
       var parsed = parseDocsPayload(res.docs);
       if (!parsed) return false;
-      var localAt = 0;
-      try {
-        var stored = JSON.parse(localStorage.getItem(DOCS_STORE) || 'null');
-        localAt = stored && stored.savedAt ? stored.savedAt : 0;
-      } catch (e2) {}
-      if (localAt && localAt >= (parsed.savedAt || 0)) {
-        pushPayrollToSheet(loadDocs());
+      var localDocs = loadDocs();
+      if (!window.OpsTrack) {
+        applyDocsData(parsed);
+        setSheetStatus('load');
+        return true;
+      }
+      var decision = OpsTrack.payrollDecision(localDocs, parsed, OpsTrack.readBase());
+      if (decision.action === 'keep') {
+        OpsTrack.writeBase(localDocs);
+        setSheetStatus('load', '이 기기와 시트 내용이 같습니다.');
         return false;
       }
-      applyDocsData(parsed);
-      setSheetStatus('load');
-      return true;
+      if (decision.action === 'apply-remote') {
+        return OpsTrack.rememberPayrollSnapshot(localDocs, { source: 'local', note: '시트 적용 전' }).then(function () {
+          applyDocsData(parsed);
+          OpsTrack.writeBase(parsed);
+          setSheetStatus('load');
+          renderPayrollSnaps_();
+          return true;
+        });
+      }
+      if (decision.action === 'push-local') {
+        return OpsTrack.rememberPayrollSnapshot(parsed, { source: 'sheet', note: '이 기기 적용 전' }).then(function () {
+          return pushPayrollToSheet(localDocs, true);
+        }).then(function () {
+          OpsTrack.writeBase(localDocs);
+          return false;
+        });
+      }
+      window._payrollConflict = { local: localDocs, remote: parsed };
+      OpsTrack.showPayrollConflict(decision.diff);
+      setSheetStatus('fail', '이 기기와 시트가 모두 바뀌었습니다. 어느 쪽을 쓸지 골라 주세요.');
+      return false;
     });
   }
-  function pushPayrollToSheet(d) {
-    return payrollRequest({ action: 'payrollSaveDocs', docs: d }, true).then(function (res) {
+  function pushPayrollToSheet(d, skipSnapshot) {
+    var before = Promise.resolve();
+    if (!skipSnapshot && window.OpsTrack) {
+      before = payrollRequest({ action: 'payrollLoadDocs' }, false).then(function (loaded) {
+        var docs = loaded && loaded.docs ? parseDocsPayload(loaded.docs) : null;
+        if (docs) return OpsTrack.rememberPayrollSnapshot(docs, { source: 'sheet', note: '시트 저장 전' });
+      }).catch(function () {});
+    }
+    return before.then(function () {
+      return payrollRequest({ action: 'payrollSaveDocs', docs: d }, true);
+    }).then(function (res) {
       if (res && res.ok) {
         setSheetStatus('ok');
         return true;
@@ -8453,6 +8540,10 @@
         setSheetStatus('fail', (res && res.message) || '시트 저장에 실패했습니다.');
       }
       return false;
+    }).then(function (ok) {
+      if (ok && window.OpsTrack) OpsTrack.writeBase(d);
+      renderPayrollSnaps_();
+      return ok;
     });
   }
   function schedulePayrollSheetSave(d) {
@@ -10443,6 +10534,7 @@
       docOrigin = null;
     }
     renderDocsMeta();
+    renderPayrollSnaps_();
   }
   function syncDocsLockUi() {
     if (!docsUnlocked()) {
@@ -10976,6 +11068,105 @@
   }
   function savePriceCards_() {
     try { localStorage.setItem(PRICE_CARD_KEY, JSON.stringify(priceCards)); } catch (e) {}
+    refreshPriceDrift_();
+  }
+  function priceDriftTexts_() {
+    var texts = [];
+    ['yaksu', 'incheon'].forEach(function (branch) {
+      var b = BRANCH[branch];
+      if (!b || !b.price) return;
+      texts.push({
+        source: 'faq',
+        branch: branch,
+        label: (branch === 'incheon' ? '인천' : '약수') + ' 상담 FAQ·재등록 문자',
+        text: b.price
+      });
+    });
+    try {
+      var edits = JSON.parse(localStorage.getItem('rm_sms_template_edits') || '{}') || {};
+      Object.keys(edits).forEach(function (key) {
+        var val = edits[key];
+        var text = typeof val === 'string' ? val : (val && (val.text || val.body)) || '';
+        if (!text) return;
+        var branch = /incheon|인천/.test(key) ? 'incheon' : (/yaksu|약수/.test(key) ? 'yaksu' : '');
+        texts.push({ source: 'sms', branch: branch, label: '문자 템플릿 ' + key, text: text });
+      });
+    } catch (eEdits) {}
+    return texts;
+  }
+  function refreshPriceDrift_() {
+    if (!window.OpsTrack) return;
+    if (!priceCards) priceCards = loadPriceCards_();
+    var hits = [];
+    ['yaksu', 'incheon'].forEach(function (branch) {
+      var texts = priceDriftTexts_().filter(function (item) { return !item.branch || item.branch === branch; });
+      hits = hits.concat(OpsTrack.detectPriceDrift(priceCards[branch], texts));
+    });
+    var html = OpsTrack.driftHtml(hits);
+    ['priceDriftFaq', 'priceDriftCard'].forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      el.innerHTML = html;
+      el.hidden = !html;
+    });
+  }
+  function paintAssetBoxes_() {
+    if (!window.OpsTrack) return;
+    var priceKey = 'price:' + (priceBranch || 'yaksu');
+    var brochureKey = 'brochure:' + (priceBranch || 'yaksu');
+    if ($('priceVersionBox')) OpsTrack.paintVersions('priceVersionBox', priceKey);
+    if ($('brochureVersionBox')) OpsTrack.paintVersions('brochureVersionBox', brochureKey);
+  }
+  function currentAssetPayload_(key) {
+    if (key.indexOf('price:') === 0) {
+      if (!priceCards) priceCards = loadPriceCards_();
+      return priceCards[key.slice(6)] || {};
+    }
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(BROCHURE_KEY) || 'null'); } catch (e1) { saved = null; }
+    if (!saved) return {};
+    var branch = key.slice(9);
+    return saved[branch] || saved;
+  }
+  function applyAssetPayload_(key, payload) {
+    if (!payload) return;
+    if (key.indexOf('price:') === 0) {
+      var branch = key.slice(6);
+      if (!priceCards) priceCards = loadPriceCards_();
+      priceCards[branch] = payload;
+      priceBranch = branch;
+      savePriceCards_();
+      renderPriceEditor_();
+      renderPricePreview_();
+      return;
+    }
+    try {
+      var saved = JSON.parse(localStorage.getItem(BROCHURE_KEY) || '{}') || {};
+      saved[key.slice(9)] = payload;
+      localStorage.setItem(BROCHURE_KEY, JSON.stringify(saved));
+    } catch (e2) {}
+    if (typeof loadBrochures_ === 'function') {
+      try { loadBrochures_(); } catch (e3) {}
+    }
+    if (typeof showBrochureView_ === 'function') {
+      try { showBrochureView_(); } catch (e4) {}
+    }
+  }
+  function renderPayrollSnaps_() {
+    var box = $('payrollSnapBox');
+    if (!box || !window.OpsTrack) return;
+    OpsTrack.loadPayrollSnapshots().then(function (list) {
+      if (!list.length) {
+        box.innerHTML = '<p class="hint">시트에 저장하기 전 이전 값은 여기에 남습니다. 주민등록번호와 계좌번호는 빼 둡니다.</p>';
+        return;
+      }
+      box.innerHTML = '<p class="hint">급여 이력 · 되돌리면 그 시점의 지급 내역을 이 기기에 다시 넣습니다.</p>' +
+        list.slice(0, 8).map(function (row) {
+          return '<div class="payroll-snap-item"><span>' + escHtml_(row.saved_at || '') + ' · ' + escHtml_(row.note || row.source || '') + '</span>' +
+            '<button type="button" class="btn-sm" data-payroll-snap="' + escHtml_(row.id) + '">되돌리기</button></div>';
+        }).join('');
+      box._snaps = list;
+    });
   }
   function escPrice_(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -12895,12 +13086,13 @@
       setDocsUnlocked(false);
       closeDocsPin();
     }
-    if (which !== 'consult' && which !== 'links' && which !== 'unbooked' && which !== 'plan' && which !== 'receipt' && which !== 'docs') which = 'consult';
+    if (which !== 'consult' && which !== 'links' && which !== 'unbooked' && which !== 'plan' && which !== 'receipt' && which !== 'docs' && which !== 'log') which = 'consult';
     if (which === 'unbooked' && isAcademyBranch()) which = 'consult';
     appWhich = which;
     document.body.classList.toggle('mode-consult', which === 'consult');
     document.body.classList.toggle('mode-links', which === 'links');
     document.body.classList.toggle('mode-unbooked', which === 'unbooked');
+    document.body.classList.toggle('mode-log', which === 'log');
     document.body.classList.toggle('mode-plan', which === 'plan');
     document.body.classList.toggle('mode-price', false);
     document.body.classList.toggle('offer-price', false);
@@ -12912,6 +13104,7 @@
     $('panelConsult').classList.toggle('active', which === 'consult');
     $('panelLinks').classList.toggle('active', which === 'links');
     $('panelUnbooked').classList.toggle('active', which === 'unbooked');
+    if ($('panelLog')) $('panelLog').classList.toggle('active', which === 'log');
     $('panelPlan').classList.toggle('active', which === 'plan');
     $('panelPrice').classList.toggle('active', false);
     $('panelBrochure').classList.toggle('active', false);
@@ -12923,11 +13116,12 @@
     $('appTabUnbooked').classList.toggle('active', which === 'unbooked');
     $('appTabPlan').classList.toggle('active', which === 'plan');
     $('appTabReceipt').classList.toggle('active', which === 'receipt');
+    if ($('appTabLog')) $('appTabLog').classList.toggle('active', which === 'log');
     var linkBtn = $('headLinkBtn');
     var docsBtn = $('headDocsBtn');
     if (linkBtn) linkBtn.classList.toggle('active', which === 'links');
     if (docsBtn) docsBtn.classList.toggle('active', which === 'docs');
-    $('pageTitle').textContent = which === 'consult' ? '상담 메뉴얼' : which === 'links' ? '링크 모음' : which === 'unbooked' ? '미예약 확인' : which === 'plan' ? '포스터·제안서' : which === 'receipt' ? '영문 영수증' : '세금 서류';
+    $('pageTitle').textContent = which === 'consult' ? '상담 메뉴얼' : which === 'links' ? '링크 모음' : which === 'unbooked' ? '미예약 확인' : which === 'plan' ? '포스터·제안서' : which === 'receipt' ? '영문 영수증' : which === 'log' ? '기록' : '세금 서류';
     $('pageSub').textContent = which === 'plan' ? '약수·인천은 가격표, 브로셔, 입간판, 리얼무브먼트·리얼페이스입니다. 과정은 포스터, 수료증, 제안서, IFC 현판입니다.' : which === 'receipt' ? '발급 기관을 고른 뒤 항목을 입력하세요' : '프리랜서를 고른 뒤 지급액을 입력하세요';
     syncShell();
     if (which === 'receipt') {
@@ -12944,6 +13138,10 @@
       });
     }
     if (which === 'unbooked' && !unbookedReady && !unbookedBusy) startUnbookedCheck_();
+    if (which === 'log' && window.OpsTrack) OpsTrack.refreshLog();
+    if (which === 'links' && window.OpsTrack) OpsTrack.mountLinks();
+    if (which === 'plan') paintAssetBoxes_();
+    refreshPriceDrift_();
   }
   function renderOfferNav() {
     var nav = $('offerNav');
@@ -13096,7 +13294,7 @@
     if (tab === 'price') offerView = 'price';
     if (tab === 'brochure') offerView = 'brochure';
     if ((q.get('side') || '') === 'inside') brochureSide = 'inside';
-    setAppTab(tab === 'receipt' ? 'receipt' : tab === 'docs' ? 'docs' : tab === 'links' ? 'links' : tab === 'unbooked' ? 'unbooked' : (tab === 'plan' || tab === 'price' || tab === 'brochure') ? 'plan' : 'consult');
+    setAppTab(tab === 'receipt' ? 'receipt' : tab === 'docs' ? 'docs' : tab === 'links' ? 'links' : tab === 'log' ? 'log' : tab === 'unbooked' ? 'unbooked' : (tab === 'plan' || tab === 'price' || tab === 'brochure') ? 'plan' : 'consult');
   }
 
   buildTabs();
@@ -15291,6 +15489,80 @@
   document.getElementById('appTabUnbooked').addEventListener('click', function () { setAppTab('unbooked'); });
   document.getElementById('appTabPlan').addEventListener('click', function () { setAppTab('plan'); });
   document.getElementById('appTabReceipt').addEventListener('click', function () { setAppTab('receipt'); });
+  if (document.getElementById('appTabLog')) document.getElementById('appTabLog').addEventListener('click', function () { setAppTab('log'); });
+  if (window.OpsTrack) OpsTrack.mount();
+  document.addEventListener('click', function (e) {
+    var pick = e.target.closest && e.target.closest('[data-payroll-pick]');
+    if (pick && window._payrollConflict && window.OpsTrack) {
+      var side = pick.getAttribute('data-payroll-pick');
+      var pack = window._payrollConflict;
+      var chosen = side === 'remote' ? pack.remote : pack.local;
+      var other = side === 'remote' ? pack.local : pack.remote;
+      OpsTrack.rememberPayrollSnapshot(other, { source: 'choice', note: side === 'remote' ? '시트 적용 전 이 기기' : '이 기기 적용 전 시트' }).then(function () {
+        if (side === 'remote') {
+          applyDocsData(chosen);
+          OpsTrack.writeBase(chosen);
+          OpsTrack.hidePayrollConflict();
+          fillDocsScreen();
+          setSheetStatus('load');
+          return;
+        }
+        OpsTrack.writeBase(chosen);
+        return pushPayrollToSheet(chosen, true).then(function () {
+          OpsTrack.hidePayrollConflict();
+          fillDocsScreen();
+        });
+      });
+      window._payrollConflict = null;
+      return;
+    }
+    var snapBtn = e.target.closest && e.target.closest('[data-payroll-snap]');
+    if (snapBtn && window.OpsTrack) {
+      var box = $('payrollSnapBox');
+      var list = (box && box._snaps) || [];
+      var id = snapBtn.getAttribute('data-payroll-snap');
+      var row = list.filter(function (item) { return item && item.id === id; })[0];
+      if (!row || !row.payload) return;
+      if (!window.confirm('이 급여 이력으로 되돌릴까요? 주민등록번호와 계좌번호는 들어 있지 않습니다.')) return;
+      applyDocsData(OpsTrack.stripSecrets(row.payload));
+      fillDocsScreen();
+      setSheetStatus('load', '급여 이력으로 되돌렸습니다.');
+      return;
+    }
+    var saveAsset = e.target.closest && e.target.closest('[data-asset-save]');
+    if (saveAsset && window.OpsTrack) {
+      var key = saveAsset.getAttribute('data-asset-save');
+      var dateEl = document.querySelector('[data-asset-date="' + key + '"]');
+      OpsTrack.saveAssetVersion({
+        asset_key: key,
+        effective_on: dateEl && dateEl.value ? dateEl.value : todayISO(),
+        title: key,
+        payload: currentAssetPayload_(key),
+        is_current: true
+      }).then(function () { paintAssetBoxes_(); });
+      return;
+    }
+    var loadAsset = e.target.closest && e.target.closest('[data-asset-load]');
+    if (loadAsset && window.OpsTrack) {
+      var loadId = loadAsset.getAttribute('data-asset-load');
+      OpsTrack.loadAssetVersions().then(function (list) {
+        var found = (list || []).filter(function (item) { return item && item.id === loadId; })[0];
+        if (!found) return;
+        applyAssetPayload_(found.asset_key, found.payload);
+        paintAssetBoxes_();
+      });
+      return;
+    }
+    var currentAsset = e.target.closest && e.target.closest('[data-asset-current]');
+    if (currentAsset && window.OpsTrack) {
+      var curId = currentAsset.getAttribute('data-asset-current');
+      OpsTrack.loadAssetVersions().then(function (list) {
+        var found = (list || []).filter(function (item) { return item && item.id === curId; })[0];
+        if (!found) return;
+        return OpsTrack.saveAssetVersion(Object.assign({}, found, { is_current: true, id: found.id }));
+      }).then(function () { paintAssetBoxes_(); });
+    }
+  });
   document.getElementById('offerNav').addEventListener('click', function (e) {
     if (e.target.closest('[data-print-guide]')) {
       $('printGuide').hidden = false;
