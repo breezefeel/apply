@@ -985,7 +985,8 @@
   .issue-history-org { flex: 0 0 120px; width: auto; }
   .issue-history-chip {
     border: 1px solid #e2ddd3; background: #fff; color: var(--ink);
-    border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700;
+    border-radius: 999px; padding: 8px 12px; min-height: 36px;
+    font: inherit; font-size: 12px; font-weight: 700;
   }
   .issue-history-chip.is-on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .issue-history-item { border: 1px solid #e2ddd3; border-radius: 12px; background: #fff; margin-top: 6px; }
@@ -15455,8 +15456,8 @@
   });
 
   function recordIssue_(entry) {
-    if (!window.IssueHistory || !IssueHistory.record) return;
-    try { IssueHistory.record(entry); } catch (eIssue) {}
+    if (!window.IssueHistory || !IssueHistory.record) return Promise.resolve();
+    try { return Promise.resolve(IssueHistory.record(entry)); } catch (eIssue) { return Promise.resolve(); }
   }
   var receiptNoLock = '';
   function currentReceiptNo_() {
@@ -15494,8 +15495,9 @@
   function recordReceiptHistory_(action) {
     persist();
     var data = readForm();
+    var o = ORGS[orgId] || {};
     var receiptNo = currentReceiptNo_();
-    recordIssue_({
+    return recordIssue_({
       kind: 'receipt',
       action: action || 'save',
       center: orgId === 'incheon' ? 'incheon' : (orgId === 'yaksu' || orgId === 'hbw' ? 'yaksu' : ''),
@@ -15506,6 +15508,9 @@
       doc_no: receiptNo,
       amount: data.amount,
       snapshot: Object.assign({ orgId: orgId, orgName: o.name || '', receiptNo: receiptNo }, data)
+    }).then(function () {
+      receiptNoLock = '';
+      render();
     });
   }
   function recordCertHistory_(drafts) {

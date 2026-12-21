@@ -379,6 +379,7 @@
     session().then(function (sess) {
       var pending = outbox().length;
       if (!sess) {
+        var localList = visibleRows();
         body.innerHTML =
           '<form class="sms-history-login" id="smsHistoryLogin">' +
             '<p class="cert-note">기록을 보려면 플래너와 같은 팀 계정으로 한 번 로그인하세요. 로그인 전 발송은 이 기기에 모아 두었다가 함께 올립니다.' +
@@ -387,7 +388,21 @@
             '<input type="password" id="smsHistPass" placeholder="비밀번호" autocomplete="current-password">' +
             '<button type="submit" class="btn btn-ghost">기록 보기</button>' +
             '<p class="cert-note" id="smsHistMsg"></p>' +
-          '</form>';
+          '</form>' +
+          toolsHtml() +
+          (localList.length
+            ? localList.map(function (r) {
+                var kind = r.audience === 'member' ? '회원' : '수강생';
+                var where = courseText(r.course);
+                var meta = [whenText(r.sent_at), kind, where, r.label, r.channel === 'alimtalk' ? '알림톡' : '문자', '이 기기'].filter(Boolean).join(' · ');
+                return '<article class="sms-history-item" data-sms-id="' + esc(r.id) + '">' +
+                  '<button type="button" class="sms-history-sum" data-sms-open="' + esc(r.id) + '">' +
+                    '<b>' + esc(peopleLine(r)) + '</b>' +
+                    '<small>' + esc(meta) + '</small>' +
+                  '</button>' +
+                '</article>';
+              }).join('')
+            : '');
         var form = document.getElementById('smsHistoryLogin');
         if (form) form.onsubmit = function (e) {
           e.preventDefault();

@@ -330,6 +330,8 @@ function bootSms(opts) {
   assert.ok(receipt.indexOf('id="btnSmsReset"') !== -1);
   assert.ok(receipt.indexOf('rm_sms_template_edits') !== -1);
   assert.ok(receipt.indexOf('confirmDuplicateReceipt_') !== -1);
+  assert.ok(receipt.indexOf('var o = ORGS[orgId] || {}') !== -1);
+  assert.ok(receipt.indexOf('orgName: o.name') !== -1);
   assert.ok(receipt.indexOf('nextReceiptNo') !== -1);
   assert.ok(receipt.indexOf('id="docPayCloseBox"') !== -1);
   assert.ok(receipt.indexOf('id="docTaxCloseBox"') !== -1);
