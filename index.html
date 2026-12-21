@@ -922,6 +922,13 @@
       gap:12px;
       align-items:flex-start;
     }
+    .member-overview-main {
+      display:flex;
+      flex-direction:column;
+      gap:12px;
+      width:100%;
+      min-width:0;
+    }
     .member-condition-history {
       padding:12px;
       border-radius:10px;
@@ -935,7 +942,12 @@
     .condition-history-title {
       font-size:12px; font-weight:800; color:var(--text); margin-bottom:10px;
       flex-shrink:0;
+      display:flex; align-items:baseline; justify-content:space-between; gap:8px;
     }
+    .condition-history-count {
+      font-size:11px; font-weight:700; color:var(--dim); flex-shrink:0;
+    }
+    .condition-history-count[hidden] { display:none !important; }
     .condition-history-list {
       display:flex; flex-direction:column; gap:10px;
       flex:0 0 auto;
@@ -944,6 +956,22 @@
       overflow:visible;
       padding-right:2px;
     }
+    .condition-history-more {
+      margin-top:10px;
+      width:100%;
+      padding:8px 10px;
+      border-radius:8px;
+      border:1px solid var(--border);
+      background:#f8fafc;
+      color:var(--blue);
+      font:inherit;
+      font-size:11px;
+      font-weight:700;
+      cursor:pointer;
+      flex-shrink:0;
+    }
+    .condition-history-more:hover { background:#eef3fb; border-color:#bfdbfe; }
+    .condition-history-more[hidden] { display:none !important; }
     .condition-history-empty {
       font-size:11px; color:var(--dim); margin:0; line-height:1.5;
     }
@@ -1060,20 +1088,33 @@
     @media (min-width:960px) {
       .member-overview-top {
         flex-direction:row;
-        align-items:flex-start;
+        align-items:stretch;
       }
-      .member-brief {
+      .member-overview-main {
         flex:1 1 auto;
         min-width:0;
-        align-self:flex-start;
+        width:auto;
+      }
+      .member-brief {
+        flex:0 0 auto;
+        min-width:0;
+        align-self:stretch;
       }
       .member-condition-history {
         width:min(300px, 34vw);
         flex-shrink:0;
         min-height:0;
+        max-height:min(72vh, 680px);
+        overflow:hidden;
       }
       .condition-history-list {
+        flex:1 1 auto;
+        min-height:0;
         max-height:none;
+        overflow-y:auto;
+        overflow-x:hidden;
+        -webkit-overflow-scrolling:touch;
+        scrollbar-gutter:stable;
       }
     }
 
@@ -2778,50 +2819,56 @@
           <button type="button" onclick="openEvalForReeval_()">재평가 작성</button>
         </div>
         <div class="member-overview-top">
-          <div class="member-brief" id="memberBrief">
-            <div class="line1"><span id="briefName">—</span><a class="phone" id="briefPhone" href="#" hidden>전화</a></div>
-            <div class="line2 brief-eval-notes" id="briefEvalNotesRow">
-              <div
-                class="brief-eval-box is-placeholder"
-                id="briefEvalEditableWrap"
-                onclick="startBriefEvalNotesEdit(event)"
-                title="클릭 후 수정 가능"
-              >
-                <span class="brief-text" id="briefEvalNotes">사전/초회 평가 시 결과 및 특이사항 (클릭 후 수정 가능)</span>
-                <textarea
-                  id="briefEvalNotesInput"
-                  rows="4"
-                  hidden
-                  placeholder="사전/초회 평가 시 결과 및 특이사항 (클릭 후 수정 가능)"
-                  onblur="finishBriefEvalNotesEdit()"
-                ></textarea>
+          <div class="member-overview-main">
+            <div class="member-brief" id="memberBrief">
+              <div class="line1"><span id="briefName">—</span><a class="phone" id="briefPhone" href="#" hidden>전화</a></div>
+              <div class="line2 brief-eval-notes" id="briefEvalNotesRow">
+                <div
+                  class="brief-eval-box is-placeholder"
+                  id="briefEvalEditableWrap"
+                  onclick="startBriefEvalNotesEdit(event)"
+                  title="클릭 후 수정 가능"
+                >
+                  <span class="brief-text" id="briefEvalNotes">사전/초회 평가 시 결과 및 특이사항 (클릭 후 수정 가능)</span>
+                  <textarea
+                    id="briefEvalNotesInput"
+                    rows="4"
+                    hidden
+                    placeholder="사전/초회 평가 시 결과 및 특이사항 (클릭 후 수정 가능)"
+                    onblur="finishBriefEvalNotesEdit()"
+                  ></textarea>
+                </div>
+              </div>
+            </div>
+            <div class="session-check-panel" id="sessionCheckPanel">
+              <div class="session-check-hd">
+                <div class="session-check-title">불편한 부위 · VAS</div>
+                <div class="session-check-title-actions" id="sessionDiscomfortSpecialChips"></div>
+              </div>
+              <div class="session-check-row">
+                <div class="session-check-chips" id="sessionDiscomfortChips"></div>
+              </div>
+              <div class="session-check-row">
+                <span class="session-check-label">VAS</span>
+                <div class="session-check-vas" id="sessionVasChips"></div>
+              </div>
+              <div class="session-check-row session-check-note-row">
+                <label class="session-check-label" for="sessionCheckNote">오늘의 컨디션</label>
+                <textarea id="sessionCheckNote" rows="4" placeholder="-부위 VAS 점수 후 : 뒤에 특이사항을 적을 수 있습니다" oninput="onSessionCheckNoteInput()"></textarea>
               </div>
             </div>
           </div>
           <aside class="member-condition-history" id="memberConditionHistory">
-            <div class="condition-history-title">회원 히스토리</div>
+            <div class="condition-history-title">
+              <span>회원 히스토리</span>
+              <span class="condition-history-count" id="conditionHistoryCount" hidden></span>
+            </div>
             <div class="condition-history-list" id="conditionHistoryList">
               <p class="condition-history-empty">회원을 선택하면 이전 기록이 표시됩니다.</p>
             </div>
+            <button type="button" class="condition-history-more" id="conditionHistoryMoreBtn" hidden onclick="toggleConditionHistoryMore_()">이전 기록 더보기</button>
           </aside>
         </div>
-        <div class="session-check-panel" id="sessionCheckPanel">
-            <div class="session-check-hd">
-              <div class="session-check-title">불편한 부위 · VAS</div>
-              <div class="session-check-title-actions" id="sessionDiscomfortSpecialChips"></div>
-            </div>
-            <div class="session-check-row">
-              <div class="session-check-chips" id="sessionDiscomfortChips"></div>
-            </div>
-            <div class="session-check-row">
-              <span class="session-check-label">VAS</span>
-              <div class="session-check-vas" id="sessionVasChips"></div>
-            </div>
-            <div class="session-check-row session-check-note-row">
-              <label class="session-check-label" for="sessionCheckNote">오늘의 컨디션</label>
-              <textarea id="sessionCheckNote" rows="4" placeholder="-부위 VAS 점수 후 : 뒤에 특이사항을 적을 수 있습니다" oninput="onSessionCheckNoteInput()"></textarea>
-            </div>
-          </div>
       </div>
     </section>
 
@@ -6043,6 +6090,7 @@
       nextBooking: null,
       memberDetailLoading: false,
       memberDetailLoadError: '',
+      historyShowAll: false,
       memberPickerTab: 'today',
       boardDateYmd: '',
       searchSelectedMember: null,
@@ -11202,22 +11250,51 @@
       }, 1000);
     }
 
-    /** 서버 배열은 최신→과거. 화면은 오래된 것(상단) → 최신(하단) */
+    /* member-history:start */
+    var CONDITION_HISTORY_PREVIEW_COUNT = 5;
+
+    function conditionHistoryDateKey_(dateStr) {
+      var s = String(dateStr || '').trim();
+      var m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+      return m ? m[1] : '';
+    }
+
+    function conditionHistoryGroupKey_(group) {
+      return String((group && group.dateStr) || '—').trim() || '—';
+    }
+
+    /** 서버 배열 순서는 유지하고, 화면용 날짜 묶음만 최신순으로 정렬한다. */
     function groupConditionHistoryByDate_(list) {
       var order = [];
       var byDate = {};
-      (list || []).slice().reverse().forEach(function(item) {
-        var d = String(item.dateStr || '—').trim() || '—';
+      (list || []).forEach(function(item) {
+        var d = String((item && item.dateStr) || '—').trim() || '—';
         if (!byDate[d]) {
           byDate[d] = [];
           order.push(d);
         }
         byDate[d].push(item);
       });
-      return order.map(function(d) {
+      var groups = order.map(function(d) {
         return { dateStr: d, items: byDate[d] };
       });
+      groups.sort(function(a, b) {
+        var da = conditionHistoryDateKey_(a.dateStr);
+        var db = conditionHistoryDateKey_(b.dateStr);
+        if (da && db && da !== db) return da < db ? 1 : -1;
+        if (da && !db) return -1;
+        if (!da && db) return 1;
+        return 0;
+      });
+      return groups;
     }
+
+    function conditionHistoryVisibleGroups_(groups, showAll) {
+      groups = groups || [];
+      if (showAll || groups.length <= CONDITION_HISTORY_PREVIEW_COUNT) return groups.slice();
+      return groups.slice(0, CONDITION_HISTORY_PREVIEW_COUNT);
+    }
+    /* member-history:end */
 
     function isHistoryPlaceholder_(v) {
       var s = String(v != null ? v : '').trim();
@@ -11314,13 +11391,50 @@
       return line;
     }
 
-    function toggleConditionHistoryCard_(idx) {
+    function setConditionHistoryChrome_(opts) {
+      opts = opts || {};
+      var countEl = document.getElementById('conditionHistoryCount');
+      var moreBtn = document.getElementById('conditionHistoryMoreBtn');
+      var total = opts.total || 0;
+      if (countEl) {
+        if (total > 0) {
+          countEl.hidden = false;
+          countEl.textContent = '총 ' + total + '건';
+        } else {
+          countEl.hidden = true;
+          countEl.textContent = '';
+        }
+      }
+      if (moreBtn) {
+        var hiddenCount = Math.max(0, total - CONDITION_HISTORY_PREVIEW_COUNT);
+        if (hiddenCount > 0) {
+          moreBtn.hidden = false;
+          moreBtn.textContent = state.historyShowAll
+            ? '이전 기록 접기'
+            : ('이전 기록 더보기 (' + hiddenCount + '건)');
+          moreBtn.setAttribute('aria-expanded', state.historyShowAll ? 'true' : 'false');
+        } else {
+          moreBtn.hidden = true;
+          moreBtn.setAttribute('aria-expanded', 'false');
+        }
+      }
+    }
+
+    function toggleConditionHistoryMore_() {
+      state.historyShowAll = !state.historyShowAll;
+      renderConditionHistory(state.selected);
+    }
+
+    function toggleConditionHistoryCard_(dateKey) {
       var m = state.selected;
       var list = dedupeConditionHistoryList_((m && m.conditionHistory) ? m.conditionHistory.slice() : []);
       var groups = groupConditionHistoryByDate_(list);
-      if (!groups.length || idx === groups.length - 1) return; // 최신(하단)은 항상 펼침
+      if (!groups.length) return;
+      var latestKey = conditionHistoryGroupKey_(groups[0]);
+      var key = String(dateKey || '').trim() || '—';
+      if (key === latestKey) return; // 최신 카드는 항상 펼침
       if (!state.historyExpandedKeys) state.historyExpandedKeys = {};
-      state.historyExpandedKeys[idx] = !state.historyExpandedKeys[idx];
+      state.historyExpandedKeys[key] = !state.historyExpandedKeys[key];
       renderConditionHistory(state.selected);
     }
 
@@ -11333,6 +11447,7 @@
       if (!m || !m.suffix8) {
         html += '<p class="condition-history-empty">전화번호가 등록된 회원만 히스토리를 불러올 수 있습니다.</p>';
         root.innerHTML = html;
+        setConditionHistoryChrome_({ total: 0 });
         maybeRescrollSessionCheckAfterHistory_();
         return;
       }
@@ -11340,6 +11455,7 @@
       if (state.memberDetailLoading) {
         html += getMemberDetailLoadingHtml_();
         root.innerHTML = html;
+        setConditionHistoryChrome_({ total: 0 });
         return;
       }
 
@@ -11351,18 +11467,22 @@
       if (!list.length) {
         html += '<p class="condition-history-empty">이전 세션 기록이 없습니다.</p>';
         root.innerHTML = html;
+        setConditionHistoryChrome_({ total: 0 });
         maybeRescrollSessionCheckAfterHistory_();
         return;
       }
 
       var groups = groupConditionHistoryByDate_(list);
-      var latestIdx = groups.length - 1;
-      html += groups.map(function(group, gIdx) {
-        var isLatest = gIdx === latestIdx;
-        var expanded = isLatest || !!(state.historyExpandedKeys && state.historyExpandedKeys[gIdx]);
+      var latestKey = conditionHistoryGroupKey_(groups[0]);
+      var visibleGroups = conditionHistoryVisibleGroups_(groups, !!state.historyShowAll);
+      html += visibleGroups.map(function(group) {
+        var groupKey = conditionHistoryGroupKey_(group);
+        var isLatest = groupKey === latestKey;
+        var expanded = isLatest || !!(state.historyExpandedKeys && state.historyExpandedKeys[groupKey]);
         var cardCls = 'condition-history-card' + (isLatest ? ' is-latest' : '') + (!expanded ? ' is-collapsed' : '');
+        var keyEsc = groupKey.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
         var clickAttr = !isLatest
-          ? ' onclick="toggleConditionHistoryCard_(' + gIdx + ')" role="button" tabindex="0" aria-expanded="' + (expanded ? 'true' : 'false') + '"'
+          ? ' onclick="toggleConditionHistoryCard_(\'' + keyEsc + '\')" role="button" tabindex="0" aria-expanded="' + (expanded ? 'true' : 'false') + '"'
           : ' aria-expanded="true"';
         var foldHint = isLatest
           ? ''
@@ -11371,12 +11491,13 @@
           return renderConditionHistorySessionBody_(item);
         }).join('');
         var bodyCls = 'ch-body' + (!isLatest && expanded ? ' ch-body-scroll' : '');
-        return '<article class="' + cardCls + '"' + clickAttr + '>' +
+        return '<article class="' + cardCls + '" data-history-date="' + escapeHtml(groupKey) + '"' + clickAttr + '>' +
           '<div class="ch-date"><span>' + escapeHtml(group.dateStr || '—') + (isLatest ? ' · 최근' : '') + '</span>' + foldHint + '</div>' +
           '<div class="ch-preview">' + escapeHtml(conditionHistoryGroupPreviewLine_(group)) + '</div>' +
           '<div class="' + bodyCls + '">' + bodyHtml + '</div></article>';
       }).join('');
       root.innerHTML = html;
+      setConditionHistoryChrome_({ total: groups.length });
       maybeRescrollSessionCheckAfterHistory_();
     }
 
@@ -11601,6 +11722,7 @@
       state.sectionCollapsed = {};
       _pendingAttendAlimtalk = null;
       state.historyExpandedKeys = {};
+      state.historyShowAll = false;
       stopMemberDetailCountdown();
       state.memberDetailLoading = false;
       state.memberDetailLoadError = '';
