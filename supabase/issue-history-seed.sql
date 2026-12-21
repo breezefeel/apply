@@ -1,0 +1,98 @@
+-- 홍성은 님 영문 영수증 2건을 issue_history 에 넣습니다.
+-- 먼저 supabase/issue-history.sql 을 실행한 뒤, SQL Editor에서 이 파일을 실행합니다.
+-- seed_key 가 같으면 줄을 더하지 않습니다. 여러 번 실행해도 안전합니다.
+
+insert into public.issue_history (
+  id,
+  issued_at,
+  kind,
+  center,
+  course,
+  org_id,
+  title,
+  recipient,
+  issue_date,
+  doc_no,
+  amount,
+  action,
+  snapshot,
+  seed_key
+)
+values
+(
+  '11111111-2026-4118-8000-000000000001',
+  '2026-11-18T00:00:00+09:00',
+  'receipt',
+  'incheon',
+  '',
+  'incheon',
+  '8-session pass (80 min)',
+  '홍성은',
+  '2026-11-18',
+  'RMI-20261118',
+  340000,
+  'save',
+  '{
+    "orgId": "incheon",
+    "orgName": "REAL MOVEMENT Incheon",
+    "receiptNo": "RMI-20261118",
+    "clientName": "홍성은",
+    "nationality": "South of Korea",
+    "payMethod": "Credit / debit card",
+    "issueDate": "2026-11-18",
+    "payDate": "2026-11-18",
+    "svcName": "8-session pass (80 min)",
+    "svcDesc": "1:1 personalized functional rehabilitation training (passive stretching, postural correction, and functional exercise). 80 minutes per session. 4 sessions.",
+    "sessions": "4",
+    "amount": "340,000",
+    "validFrom": "",
+    "validUntil": "",
+    "issuer": "Park Joon Kyu, D.C., P.T.",
+    "issuerRole": "REAL MOVEMENT Incheon · Director",
+    "addr": "1F, Hillstate Xi Gyeyang, 9 Bongo-daero 651beon-gil, Gyeyang-gu, Incheon",
+    "phone": "0507-1312-4596",
+    "bizNo": "801-86-01629",
+    "notes": "",
+    "packId": "custom"
+  }'::jsonb,
+  'receipt:RMI-20261118'
+),
+(
+  '11111111-2026-4121-8000-000000000002',
+  '2026-12-21T00:00:00+09:00',
+  'receipt',
+  'incheon',
+  '',
+  'incheon',
+  '4-session pass (80 min)',
+  '홍성은',
+  '2026-12-21',
+  'RMI-20261221',
+  340000,
+  'save',
+  '{
+    "orgId": "incheon",
+    "orgName": "REAL MOVEMENT Incheon",
+    "receiptNo": "RMI-20261221",
+    "clientName": "홍성은",
+    "nationality": "South of Korea",
+    "payMethod": "Credit / debit card",
+    "issueDate": "2026-12-21",
+    "payDate": "2026-12-21",
+    "svcName": "4-session pass (80 min)",
+    "svcDesc": "1:1 personalized functional rehabilitation training (passive stretching, postural correction, and functional exercise). 80 minutes per session. 4 sessions.",
+    "sessions": "4",
+    "amount": "340,000",
+    "validFrom": "",
+    "validUntil": "",
+    "issuer": "Park Joon Kyu, D.C., P.T.",
+    "issuerRole": "REAL MOVEMENT Incheon · Director",
+    "addr": "1F, Hillstate Xi Gyeyang, 9 Bongo-daero 651beon-gil, Gyeyang-gu, Incheon",
+    "phone": "0507-1312-4596",
+    "bizNo": "801-86-01629",
+    "notes": "",
+    "packId": "custom"
+  }'::jsonb,
+  'receipt:RMI-20261221'
+)
+on conflict (id) do nothing;

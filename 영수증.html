@@ -946,6 +946,35 @@
     margin: 0; padding: 0 10px 10px; white-space: pre-wrap; font: inherit;
     font-size: 13px; line-height: 1.55; color: var(--ink);
   }
+  .issue-history { margin-top: 16px; }
+  .issue-history-login { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+  .issue-history-login input,
+  .issue-history-search,
+  .issue-history-org {
+    width: 100%; border: 1px solid #e2ddd3; background: #fff; border-radius: 10px;
+    padding: 10px 11px; font: inherit; color: var(--ink);
+  }
+  .issue-history-tools { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+  .issue-history-search { flex: 1 1 160px; }
+  .issue-history-org { flex: 0 0 120px; width: auto; }
+  .issue-history-chip {
+    border: 1px solid #e2ddd3; background: #fff; color: var(--ink);
+    border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 700;
+  }
+  .issue-history-item { border: 1px solid #e2ddd3; border-radius: 12px; background: #fff; margin-top: 6px; }
+  .issue-history-sum {
+    display: block; width: 100%; text-align: left; border: 0; background: transparent;
+    padding: 8px 10px 4px; cursor: pointer; color: var(--ink);
+  }
+  .issue-history-sum b { display: block; font-size: 14px; }
+  .issue-history-sum span { display: block; font-size: 12.5px; font-weight: 650; margin-top: 2px; }
+  .issue-history-sum small { display: block; color: var(--mute); font-weight: 650; font-size: 11.5px; line-height: 1.4; }
+  .issue-history-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; }
+  .issue-history-actions .btn { height: 34px; font-size: 12px; padding: 0 10px; white-space: nowrap; }
+  @media (max-width: 420px) {
+    .receipt-dock .btn { font-size: 13px; padding: 12px 6px; }
+    .issue-history-actions .btn { flex: 1 1 auto; }
+  }
   .cert-lead {
     font-size: 12.5px; color: var(--mute); font-weight: 650;
     line-height: 1.55; margin: 0 0 10px;
@@ -1215,6 +1244,7 @@
     display: flex; justify-content: center;
   }
   .dock-inner { width: 100%; max-width: 640px; display: flex; gap: 8px; }
+  .receipt-dock .btn { white-space: nowrap; padding-left: 8px; padding-right: 8px; }
   .btn {
     flex: 1; border: 0; cursor: pointer;
     font-size: 15px; font-weight: 800;
@@ -2847,6 +2877,11 @@
           <canvas id="posterCanvas3" width="1080" height="1528"></canvas>
         </div>
         <div class="poster-preview is-template" id="posterPreviewTpl" hidden></div>
+        <div class="issue-history" id="posterIssueHistory">
+          <div class="reply-label"><span>포스터 저장 이력</span></div>
+          <p class="cert-lead">PNG로 저장한 포스터가 여기에 쌓입니다. 줄을 누르면 그때 입력한 내용으로 다시 엽니다.</p>
+          <div id="posterIssueHistoryBody"></div>
+        </div>
       </section>
       <section class="card no-print" id="certPanel" hidden>
         <div class="reply-label"><span>수료증 만들기</span></div>
@@ -2868,6 +2903,11 @@
             <button type="button" class="btn btn-print" id="btnCertSaveAll" hidden>모두 저장</button>
           </div>
         </div>
+        <div class="issue-history" id="certIssueHistory">
+          <div class="reply-label"><span>수료증 발급 이력</span></div>
+          <p class="cert-lead">저장한 수료증이 여기에 쌓입니다. 줄을 누르면 그때 내용으로 다시 열고, 오늘 날짜로 재발행할 수 있습니다.</p>
+          <div id="certIssueHistoryBody"></div>
+        </div>
       </section>
       <div class="plan-tools no-print">
         <div class="plan-items" id="planItems" hidden></div>
@@ -2883,6 +2923,11 @@
         <div class="plan-dl">
           <button type="button" id="planPrint" class="is-solid">인쇄</button>
           <button type="button" id="planDownload">파일로 받기</button>
+        </div>
+        <div class="issue-history" id="proposalIssueHistory">
+          <div class="reply-label"><span>제안서 저장 이력</span></div>
+          <p class="cert-lead">인쇄하거나 파일로 받은 제안서가 여기에 쌓입니다. 줄을 누르면 그때 일정과 문구로 다시 엽니다.</p>
+          <div id="proposalIssueHistoryBody"></div>
         </div>
       </div>
 
@@ -3097,6 +3142,11 @@
             <canvas id="planPosterCanvas" width="1240" height="1754"></canvas>
             <input id="planPosterPhotoPick" type="file" accept="image/*" hidden>
           </div>
+          <div class="issue-history" id="planPosterIssueHistory">
+            <div class="reply-label"><span>커뮤니티 포스터 저장 이력</span></div>
+            <p class="cert-lead">A3로 저장한 커뮤니티 포스터가 여기에 쌓입니다.</p>
+            <div id="planPosterIssueHistoryBody"></div>
+          </div>
         </section>
         <section class="card no-print" id="planPosterArchive" hidden>
           <div class="reply-label"><span>포스터 보관함</span></div>
@@ -3135,6 +3185,11 @@
           <div class="price-actions">
             <button type="button" class="btn btn-ghost" id="btnPriceReset">이 지점 처음 금액</button>
           </div>
+          <div class="issue-history" id="priceIssueHistory">
+            <div class="reply-label"><span>가격표 저장 이력</span></div>
+            <p class="cert-lead">PNG·PDF로 저장한 가격표가 여기에 쌓입니다. 줄을 누르면 그때 금액으로 다시 엽니다.</p>
+            <div id="priceIssueHistoryBody"></div>
+          </div>
         </section>
         <div class="price-fit" id="priceFit">
           <div class="price-sheet" id="priceSheet">
@@ -3155,6 +3210,11 @@
           <div id="brochureTools"></div>
           <div class="price-actions">
             <button type="button" class="btn btn-ghost" id="btnBrochureReset">이 지점 처음 문구</button>
+          </div>
+          <div class="issue-history" id="brochureIssueHistory">
+            <div class="reply-label"><span>브로셔 저장 이력</span></div>
+            <p class="cert-lead">PNG·PDF로 저장한 브로셔가 여기에 쌓입니다. 줄을 누르면 그때 문구로 다시 엽니다.</p>
+            <div id="brochureIssueHistoryBody"></div>
           </div>
         </section>
         <div class="brochure-stage" id="brochureStage">
@@ -3180,6 +3240,11 @@
           <div class="price-actions">
             <button type="button" class="btn btn-ghost" id="btnSignReset">이 지점 처음 문구</button>
           </div>
+          <div class="issue-history" id="signIssueHistory">
+            <div class="reply-label"><span>입간판 저장 이력</span></div>
+            <p class="cert-lead">PNG·PDF로 저장한 입간판이 여기에 쌓입니다. 줄을 누르면 그때 문구로 다시 엽니다.</p>
+            <div id="signIssueHistoryBody"></div>
+          </div>
         </section>
         <div class="sign-fit" id="signFit"></div>
       </div>
@@ -3197,6 +3262,11 @@
           <p class="cert-note" id="plaqueStatus">규격을 고르면 그 크기로 저장합니다.</p>
           <div class="pl-sizes" id="plaqueSizes"></div>
           <p class="sg-miss">샵 로고 파일 NUON_WELL_BEAUTY_LAB_로고.png 은 저장소에 없습니다.</p>
+          <div class="issue-history" id="plaqueIssueHistory">
+            <div class="reply-label"><span>현판 저장 이력</span></div>
+            <p class="cert-lead">PNG·PDF로 저장한 현판이 여기에 쌓입니다. 줄을 누르면 그때 문구와 규격으로 다시 엽니다.</p>
+            <div id="plaqueIssueHistoryBody"></div>
+          </div>
         </section>
         <div class="plaque-fit" id="plaqueFit"></div>
       </div>
@@ -3358,6 +3428,11 @@
       </article>
       </div>
     </div>
+    <section class="card no-print issue-history" id="receiptIssueHistory">
+      <div class="card-title">발급 이력</div>
+      <p class="cert-lead">인쇄하거나 이력 저장을 누르면 그때 입력한 영수증이 여기에 쌓입니다. 줄을 누르면 그대로 불러오고, 오늘 날짜로 다시 발급할 수 있습니다.</p>
+      <div id="receiptIssueHistoryBody"></div>
+    </section>
     </div>
 
     <div id="panelDocs" class="panel">
@@ -3605,6 +3680,7 @@
   <div class="dock no-print receipt-dock">
     <div class="dock-inner">
       <button type="button" class="btn btn-ghost" id="btnClear">입력 지우기</button>
+      <button type="button" class="btn btn-ghost" id="btnSaveHistory">이력 저장</button>
       <button type="button" class="btn btn-print" id="btnPrint">인쇄 / PDF 저장</button>
     </div>
   </div>
@@ -3612,6 +3688,7 @@
   <article id="payslipPrintSheet" class="payslip-print-sheet" aria-hidden="true"></article>
 
 <script src="sms-history.js?v=3"></script>
+<script src="issue-history.js?v=1"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script src="eval-sheet.js?v=3"></script>
 <script>
@@ -5664,6 +5741,7 @@
       if (i >= drafts.length) {
         setCertStatus(drafts.length + '장을 저장했습니다.');
         paintCertPreview();
+        recordCertHistory_(drafts);
         return;
       }
       drawCert(drafts[i]).then(function () {
@@ -6738,6 +6816,7 @@
     triggerImageDownload(canvas.toDataURL('image/png'), name);
     var status = $('posterStatus');
     if (status) status.textContent = name + ' 이미지를 저장했습니다.';
+    recordPosterHistory_('png', name);
   }
   function savePosterImage() {
     if (!readPosterInputs()) return;
@@ -6759,6 +6838,7 @@
     triggerImageDownload(out.toDataURL('image/png'), name);
     var status = $('posterStatus');
     if (status) status.textContent = name + ' 이미지를 저장했습니다.';
+    recordPosterHistory_('png', name);
   }
   /* ---------- 과정 포스터 템플릿 (poster-carousel.js) ----------
    * 레이아웃 선택: 인쇄 3장(기존) / 캐러셀(인스타) 등. 템플릿 레이아웃은 RM_POSTER_TPL.LAYOUTS에 있고
@@ -6941,6 +7021,7 @@
       });
       var status = $('posterStatus');
       if (status) status.textContent = (list.length > 1 ? list.length + '장 이미지를 저장했습니다.' : posterTplFileName(m, list[0], L.pages[list[0]]) + ' 이미지를 저장했습니다.') + (posterTplWarn.length ? ' (확인: ' + posterTplWarn[0] + ')' : '');
+      recordPosterHistory_('png', '포스터 템플릿');
     });
   }
   function bindPosterTpl() {
@@ -10945,10 +11026,12 @@
           var blob = planBuildPdf([{ cmyk: cmyk, w: sheet.width, h: sheet.height }], bizhowsPt(21.3), bizhowsPt(30));
           planDownloadBlob(blob, base + '.pdf');
           if (status) status.textContent = base + '.pdf 를 저장했습니다. 21.3×30.0cm, 300dpi, CMYK입니다.';
+          recordPriceHistory_('pdf');
         });
       }
       triggerImageDownload(sheet.toDataURL('image/png'), base + '.png');
       if (status) status.textContent = base + '.png 이미지를 저장했습니다. 21.3×30.0cm, 300dpi입니다.';
+      recordPriceHistory_(asPdf ? 'pdf' : 'png');
     }).catch(function () {
       restoreSheet();
       if (status) status.textContent = '파일을 만들지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.';
@@ -11889,12 +11972,14 @@
           var name = '브로셔-' + label + '.pdf';
           planDownloadBlob(planBuildPdf(images, bizhowsPt(30.0), bizhowsPt(21.3)), name);
           if (status) status.textContent = name + ' 를 저장했습니다. 30.0×21.3cm, 2쪽, 300dpi, CMYK입니다.';
+          recordBrochureHistory_('pdf');
         });
       }
       var names = ['브로셔-' + label + '-겉면.png', '브로셔-' + label + '-안쪽.png'];
       triggerImageDownload(fitted[0].toDataURL('image/png'), names[0]);
       setTimeout(function () { triggerImageDownload(fitted[1].toDataURL('image/png'), names[1]); }, 450);
       if (status) status.textContent = names[0] + ', ' + names[1] + ' 를 저장했습니다. 각 30.0×21.3cm, 300dpi입니다.';
+      recordBrochureHistory_(asPdf ? 'pdf' : 'png');
     }).catch(function () {
       document.body.classList.remove('brochure-exporting');
       fitBrochureSheet_();
@@ -12354,10 +12439,12 @@
         return canvasCmykFlate(sheet).then(function (cmyk) {
           planDownloadBlob(planBuildPdf([{ cmyk: cmyk, w: sheet.width, h: sheet.height }], bizhowsPt(60), bizhowsPt(180)), base + '.pdf');
           if (status) status.textContent = base + '.pdf 를 저장했습니다. 60×180cm, ' + SIGN_DPI + 'dpi, CMYK입니다.';
+          recordSignHistory_('pdf');
         });
       }
       triggerImageDownload(sheet.toDataURL('image/png'), base + '.png');
       if (status) status.textContent = base + '.png 를 저장했습니다. 60×180cm, ' + SIGN_DPI + 'dpi입니다.';
+      recordSignHistory_(asPdf ? 'pdf' : 'png');
     }).catch(function () {
       fitSignSheet_();
       if (status) status.textContent = '파일을 만들지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.';
@@ -12535,10 +12622,12 @@
         return canvasCmykFlate(sheet).then(function (cmyk) {
           planDownloadBlob(planBuildPdf([{ cmyk: cmyk, w: sheet.width, h: sheet.height }], bizhowsPt(spec.w), bizhowsPt(spec.h)), base + '.pdf');
           if (status) status.textContent = base + '.pdf · ' + spec.label + ', ' + PLAQUE_DPI + 'dpi, CMYK';
+          recordPlaqueHistory_('pdf');
         });
       }
       triggerImageDownload(sheet.toDataURL('image/png'), base + '.png');
       if (status) status.textContent = base + '.png · ' + spec.label + ', ' + PLAQUE_DPI + 'dpi';
+      recordPlaqueHistory_(kind === 'pdf' ? 'pdf' : 'png');
     }).catch(function () {
       fitPlaqueSheet_();
       if (status) status.textContent = '파일을 만들지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주세요.';
@@ -14145,6 +14234,7 @@
         var blob = planBuildPdf([{ cmyk: cmyk, w: sheet.width, h: sheet.height }], bizhowsPt(30), bizhowsPt(42.6));
         planDownloadBlob(blob, name + '.pdf');
         if (status) status.textContent = 'A3 PDF를 저장했습니다. 30.0×42.6cm, 300dpi, CMYK입니다.';
+        recordPlanPosterHistory_('pdf');
       }).catch(function () {
         if (status) status.textContent = '저장에 실패했습니다. 페이지를 새로고침한 뒤 다시 눌러 주세요.';
       });
@@ -14153,6 +14243,7 @@
     try {
       triggerImageDownload(sheet.toDataURL('image/png'), name + '.png');
       if (status) status.textContent = 'A3 PNG를 저장했습니다. 30.0×42.6cm, 300dpi입니다.';
+      recordPlanPosterHistory_('png');
     } catch (e2) {
       if (status) status.textContent = location.protocol === 'file:'
         ? '파일을 직접 열면 브라우저가 저장을 막습니다. HTML 미리보기로 연 다음 다시 눌러 주세요.'
@@ -14252,6 +14343,7 @@
     window.addEventListener('afterprint', cleanup, { once: true });
     window.print();
     setTimeout(cleanup, 1500);
+    recordProposalHistory_('print');
   }
   function blobToData(blob) {
     return new Promise(function (resolve) {
@@ -14647,6 +14739,7 @@
     var blob = planBuildPdf(images, PLAN_A4_PT[0], PLAN_A4_PT[1]);
     var brandName = planItem().example ? '' : ('_' + planLetter().kicker.split(' · ')[0]);
     planDownloadBlob(blob, planActiveTitle().replace(/[\\/:*?"<>|]/g, '') + brandName + '_제안서.pdf');
+    recordProposalHistory_('pdf');
   }
   async function planDownload() {
     if (planPart === 'proposal') {
@@ -14692,6 +14785,7 @@
     a.click();
     a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    recordProposalHistory_('save');
   }
   var POSTER_ARCHIVE = [];
   var posterArchiveReady = false;
@@ -15087,7 +15181,13 @@
   if ($('btnPrint')) {
     $('btnPrint').addEventListener('click', function () {
       applyReceiptPrintTitle();
+      recordReceiptHistory_('print');
       window.print();
+    });
+  }
+  if ($('btnSaveHistory')) {
+    $('btnSaveHistory').addEventListener('click', function () {
+      recordReceiptHistory_('save');
     });
   }
   window.addEventListener('beforeprint', function () {
@@ -15099,6 +15199,7 @@
       return;
     }
     applyReceiptPrintTitle();
+    if (document.body.classList.contains('mode-receipt')) recordReceiptHistory_('print');
     if (document.body.classList.contains('mode-docs')) {
       document.body.classList.add('printing-docs');
       renderPrintSheet();
@@ -15114,6 +15215,304 @@
     document.body.classList.remove('printing-payslip');
     fitPreview();
   });
+
+  function recordIssue_(entry) {
+    if (!window.IssueHistory || !IssueHistory.record) return;
+    try { IssueHistory.record(entry); } catch (eIssue) {}
+  }
+  function recordReceiptHistory_(action) {
+    persist();
+    var data = readForm();
+    var o = ORGS[orgId] || {};
+    var ymd = String(data.issueDate || todayISO()).replace(/-/g, '');
+    var receiptNo = (o.prefix || '') + '-' + ymd;
+    recordIssue_({
+      kind: 'receipt',
+      action: action || 'save',
+      center: orgId === 'incheon' ? 'incheon' : (orgId === 'yaksu' || orgId === 'hbw' ? 'yaksu' : ''),
+      org_id: orgId,
+      title: data.svcName || '',
+      recipient: data.clientName || '',
+      issue_date: data.issueDate || '',
+      doc_no: receiptNo,
+      amount: data.amount,
+      snapshot: Object.assign({ orgId: orgId, orgName: o.name || '', receiptNo: receiptNo }, data)
+    });
+  }
+  function recordCertHistory_(drafts) {
+    var st = certBranchState();
+    (drafts || []).forEach(function (draft) {
+      recordIssue_({
+        kind: 'certificate',
+        action: 'png',
+        course: consultBranch,
+        title: (certTemplate() && certTemplate().label) || '수료증',
+        recipient: draft.name || '',
+        issue_date: '',
+        doc_no: draft.certNo || '',
+        snapshot: {
+          consultBranch: consultBranch,
+          templateId: st.templateId,
+          nameList: st.nameList,
+          shared: JSON.parse(JSON.stringify(st.shared || {})),
+          drafts: JSON.parse(JSON.stringify(st.drafts || [])),
+          activeName: draft.name || '',
+          draft: JSON.parse(JSON.stringify(draft || {}))
+        }
+      });
+    });
+  }
+  function recordPosterHistory_(action, title) {
+    var track = posterTrackDef();
+    recordIssue_({
+      kind: 'poster',
+      action: action || 'png',
+      course: consultBranch,
+      title: title || ((track && track.label) || '포스터'),
+      recipient: '',
+      snapshot: {
+        consultBranch: consultBranch,
+        trackId: posterTrackId[consultBranch] || '',
+        layoutId: posterLayoutId[consultBranch] || 'print',
+        style: posterStyle[posterBaseKey()] || '1',
+        compose: posterCompose[posterBaseKey()] || 'open',
+        edits: JSON.parse(JSON.stringify(posterEdits[consultBranch + ':' + (posterTrackId[consultBranch] || '')] || posterVars())),
+        tplEdits: JSON.parse(JSON.stringify(posterTplEdits[posterTplKey()] || {}))
+      }
+    });
+  }
+  function recordPlanPosterHistory_(action) {
+    savePlanMeta();
+    recordIssue_({
+      kind: 'poster',
+      action: action || 'png',
+      center: consultBranch,
+      title: (PLAN_POSTER_TPL[planPosterTemplate] || '커뮤니티') + ' 포스터',
+      snapshot: {
+        planCurrentId: planCurrentId,
+        planPart: 'poster',
+        planPosterTemplate: planPosterTemplate,
+        meta: planMeta(),
+        sheetEdits: planSheetEdits_()
+      }
+    });
+  }
+  function recordProposalHistory_(action) {
+    savePlanMeta();
+    recordIssue_({
+      kind: 'proposal',
+      action: action || 'save',
+      center: consultBranch,
+      course: isAcademyBranch() ? consultBranch : '',
+      title: planActiveTitle() + (planPart === 'program' ? ' 프로그램' : ' 제안서'),
+      snapshot: {
+        planCurrentId: planCurrentId,
+        planPart: planPart,
+        meta: planMeta(),
+        sheetEdits: planSheetEdits_()
+      }
+    });
+  }
+  function recordPriceHistory_(action) {
+    if (!priceCards) priceCards = loadPriceCards_();
+    recordIssue_({
+      kind: 'price',
+      action: action || 'png',
+      center: priceBranch,
+      title: priceBranch === 'incheon' ? '가격표 인천' : '가격표 약수',
+      snapshot: { priceBranch: priceBranch, card: JSON.parse(JSON.stringify(priceCards[priceBranch] || {})) }
+    });
+  }
+  function recordBrochureHistory_(action) {
+    if (!brochures) brochures = loadBrochures_();
+    recordIssue_({
+      kind: 'brochure',
+      action: action || 'png',
+      center: brochureBranch,
+      title: brochureBranch === 'incheon' ? '브로셔 인천' : '브로셔 약수',
+      snapshot: { brochureBranch: brochureBranch, brochureSide: brochureSide, data: JSON.parse(JSON.stringify(brochures[brochureBranch] || {})) }
+    });
+  }
+  function recordSignHistory_(action) {
+    if (!signs) signs = loadSigns_();
+    recordIssue_({
+      kind: 'sign',
+      action: action || 'png',
+      center: signBranch,
+      title: signBranch === 'incheon' ? '입간판 인천' : '입간판 약수',
+      snapshot: { signBranch: signBranch, data: JSON.parse(JSON.stringify(signs[signBranch] || {})) }
+    });
+  }
+  function recordPlaqueHistory_(action) {
+    if (!plaqueCopy) plaqueCopy = loadPlaque_();
+    recordIssue_({
+      kind: 'plaque',
+      action: action || 'png',
+      course: 'ifc',
+      title: 'IFC 현판 ' + plaqueSize,
+      snapshot: { plaqueSize: plaqueSize, copy: JSON.parse(JSON.stringify(plaqueCopy || {})) }
+    });
+  }
+  function restoreIssueHistory_(row, opts) {
+    opts = opts || {};
+    var snap = (row && row.snapshot) || {};
+    if (!row) return;
+    if (row.kind === 'receipt') {
+      var oid = snap.orgId || row.org_id;
+      if (oid === 'incheon') consultBranch = 'incheon';
+      else if (oid === 'yaksu' || oid === 'hbw') consultBranch = 'yaksu';
+      else if (oid === 'tree') consultBranch = 'cmt';
+      renderConsultBranch();
+      setAppTab('receipt');
+      if (oid && ORGS[oid]) {
+        persist();
+        orgId = oid;
+        var all = loadAll();
+        all.orgId = oid;
+        saveAll(all);
+        buildTabs();
+      }
+      writeForm(snap);
+      if (opts.reissue) {
+        if ($('issueDate')) $('issueDate').value = todayISO();
+        if ($('payDate')) $('payDate').value = todayISO();
+      }
+      persist();
+      render();
+      return;
+    }
+    if (row.kind === 'certificate') {
+      if (snap.consultBranch) consultBranch = snap.consultBranch;
+      renderConsultBranch();
+      offerView = 'cert';
+      setAppTab('plan');
+      var st = certBranchState();
+      if (snap.templateId) st.templateId = snap.templateId;
+      if (snap.nameList != null) st.nameList = snap.nameList;
+      if (snap.shared) st.shared = JSON.parse(JSON.stringify(snap.shared));
+      if (snap.drafts) st.drafts = JSON.parse(JSON.stringify(snap.drafts));
+      if (opts.reissue) {
+        var today = defaultCertDate((certTemplate() && certTemplate().kind) || 'real');
+        if (st.shared) st.shared.date = today;
+        (st.drafts || []).forEach(function (d) { d.date = today; });
+      }
+      var want = snap.activeName || (snap.draft && snap.draft.name) || '';
+      st.active = 0;
+      (st.drafts || []).forEach(function (d, i) { if (want && d.name === want) st.active = i; });
+      renderCertChrome();
+      setCertStatus(opts.reissue ? '오늘 날짜로 다시 열었습니다. 확인한 뒤 저장하세요.' : '이력에서 수료증을 불러왔습니다.');
+      return;
+    }
+    if (row.kind === 'poster') {
+      if (snap.consultBranch) {
+        consultBranch = snap.consultBranch;
+        renderConsultBranch();
+        offerView = 'poster';
+        setAppTab('plan');
+        if (snap.trackId) posterTrackId[consultBranch] = snap.trackId;
+        if (snap.layoutId) posterLayoutId[consultBranch] = snap.layoutId;
+        if (snap.edits) posterEdits[consultBranch + ':' + (snap.trackId || posterTrackId[consultBranch] || '')] = snap.edits;
+        if (snap.tplEdits) posterTplEdits[posterTplKey()] = snap.tplEdits;
+        fillPosterInputs();
+        if (window.RM_POSTER_TPL) fillPosterTplInputs();
+        refreshPosterLayout();
+        return;
+      }
+      if (snap.planCurrentId) {
+        consultBranch = snap.center || 'incheon';
+        renderConsultBranch();
+        offerView = snap.planCurrentId === 'face' ? 'face' : 'movement';
+        setAppTab('plan');
+        selectPlanItem(snap.planCurrentId);
+        planPart = 'poster';
+        if (snap.planPosterTemplate) planPosterTemplate = snap.planPosterTemplate;
+        if (snap.meta) localStorage.setItem(PLAN_META_KEY, JSON.stringify(snap.meta));
+        if (snap.sheetEdits) localStorage.setItem(PLAN_SHEET_EDIT_KEY, JSON.stringify(snap.sheetEdits));
+        fillPlanMeta();
+        syncPlanPart();
+      }
+      return;
+    }
+    if (row.kind === 'proposal') {
+      if (snap.planCurrentId === 'face' || snap.planCurrentId === 'movement') {
+        consultBranch = snap.center === 'incheon' ? 'incheon' : 'yaksu';
+        offerView = snap.planCurrentId === 'face' ? 'face' : 'movement';
+      } else if (row.course) {
+        consultBranch = row.course;
+        offerView = 'proposal';
+      }
+      renderConsultBranch();
+      setAppTab('plan');
+      if (snap.planCurrentId) selectPlanItem(snap.planCurrentId);
+      planPart = snap.planPart || 'proposal';
+      if (snap.meta) localStorage.setItem(PLAN_META_KEY, JSON.stringify(snap.meta));
+      if (snap.sheetEdits) localStorage.setItem(PLAN_SHEET_EDIT_KEY, JSON.stringify(snap.sheetEdits));
+      fillPlanMeta();
+      syncPlanPart();
+      return;
+    }
+    if (row.kind === 'price') {
+      consultBranch = snap.priceBranch === 'incheon' ? 'incheon' : 'yaksu';
+      renderConsultBranch();
+      offerView = 'price';
+      setAppTab('plan');
+      if (!priceCards) priceCards = loadPriceCards_();
+      priceBranch = snap.priceBranch || consultBranch;
+      if (snap.card) priceCards[priceBranch] = snap.card;
+      savePriceCards_();
+      paintPriceBranch_();
+      renderPriceEditor_();
+      renderPricePreview_();
+      return;
+    }
+    if (row.kind === 'brochure') {
+      consultBranch = snap.brochureBranch === 'incheon' ? 'incheon' : 'yaksu';
+      renderConsultBranch();
+      offerView = 'brochure';
+      setAppTab('plan');
+      if (!brochures) brochures = loadBrochures_();
+      brochureBranch = snap.brochureBranch || consultBranch;
+      if (snap.data) brochures[brochureBranch] = snap.data;
+      if (snap.brochureSide) brochureSide = snap.brochureSide;
+      saveBrochures_();
+      showBrochureView_();
+      return;
+    }
+    if (row.kind === 'sign') {
+      consultBranch = snap.signBranch === 'incheon' ? 'incheon' : 'yaksu';
+      renderConsultBranch();
+      offerView = 'sign';
+      setAppTab('plan');
+      if (!signs) signs = loadSigns_();
+      signBranch = snap.signBranch || consultBranch;
+      if (snap.data) signs[signBranch] = snap.data;
+      saveSigns_();
+      showSignView_();
+      return;
+    }
+    if (row.kind === 'plaque') {
+      consultBranch = 'ifc';
+      renderConsultBranch();
+      offerView = 'plaque';
+      setAppTab('plan');
+      if (snap.copy) plaqueCopy = snap.copy;
+      if (snap.plaqueSize) plaqueSize = snap.plaqueSize;
+      savePlaque_();
+      showPlaqueView_();
+    }
+  }
+  window.IssueHistoryApp = { restore: restoreIssueHistory_ };
+  if (window.IssueHistory) {
+    IssueHistory.mount('receiptIssueHistoryBody', { root: 'receiptIssueHistory', kinds: ['receipt'], reissue: true, orgFilter: true });
+    IssueHistory.mount('certIssueHistoryBody', { root: 'certIssueHistory', kinds: ['certificate'], reissue: true });
+    IssueHistory.mount('posterIssueHistoryBody', { root: 'posterIssueHistory', kinds: ['poster'] });
+    IssueHistory.mount('planPosterIssueHistoryBody', { root: 'planPosterIssueHistory', kinds: ['poster'] });
+    IssueHistory.mount('proposalIssueHistoryBody', { root: 'proposalIssueHistory', kinds: ['proposal'] });
+    IssueHistory.mount('priceIssueHistoryBody', { root: 'priceIssueHistory', kinds: ['price'] });
+    IssueHistory.mount('brochureIssueHistoryBody', { root: 'brochureIssueHistory', kinds: ['brochure'] });
+    IssueHistory.mount('signIssueHistoryBody', { root: 'signIssueHistory', kinds: ['sign'] });
+    IssueHistory.mount('plaqueIssueHistoryBody', { root: 'plaqueIssueHistory', kinds: ['plaque'] });
+  }
 })();
 </script>
 </body>
