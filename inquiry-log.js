@@ -309,12 +309,15 @@
   function countText(counts) {
     return '문의 ' + counts.inquiry + ' · 예약 ' + counts.booked + ' · 등록 ' + counts.enrolled;
   }
+  function countCell(counts) {
+    return '문의 ' + counts.inquiry + '<br>예약 ' + counts.booked + '<br>등록 ' + counts.enrolled;
+  }
   function summaryHtml(summary) {
     var rowsHtml = SOURCES.map(function (source) {
       var y = summary.sources[source].yaksu;
       var i = summary.sources[source].incheon;
       if (!y.inquiry && !i.inquiry) return '';
-      return '<tr><th>' + esc(source) + '</th><td>' + esc(countText(y)) + '</td><td>' + esc(countText(i)) + '</td></tr>';
+      return '<tr><th>' + esc(source) + '</th><td>' + countCell(y) + '</td><td>' + countCell(i) + '</td></tr>';
     }).join('');
     if (!rowsHtml) rowsHtml = '<tr><td colspan="3">이번 주 문의가 없습니다.</td></tr>';
     return '<div class="inquiry-summary">' +
@@ -356,6 +359,7 @@
     var body = root.querySelector('#inquiryLogBody') || root;
     session().then(function (sess) {
       var keep = null;
+      var scrollY = window.scrollY || 0;
       if (!editingId && root.querySelector('[data-inq-date]')) {
         keep = {
           date: (root.querySelector('[data-inq-date]') || {}).value,
@@ -387,6 +391,7 @@
       var current = editingId ? liveRows(rows).filter(function (row) { return row.id === editingId; })[0] : null;
       fillForm(current || keep || { branch: defaultBranch, date: today() });
       bindInner(root);
+      if (scrollY) window.scrollTo(0, scrollY);
     });
   }
   function bindInner(root) {
@@ -401,6 +406,7 @@
           return;
         }
         editingId = '';
+        fillForm({ branch: defaultBranch, date: today() });
         paint();
       });
     };
