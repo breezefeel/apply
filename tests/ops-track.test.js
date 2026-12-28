@@ -306,16 +306,23 @@ function bootSms() {
 
   const board = ops.defaultLinkBoard();
   assert.ok(board.groups.length >= 4);
-  assert.strictEqual(board.groups[0].items[0].name, '프로필');
-  let edited = ops.addLinkItem(board, board.groups[0].id, { name: '새 안내', sub: '추가', href: 'https://example.com' });
-  const added = edited.groups[0].items[edited.groups[0].items.length - 1];
-  edited = ops.updateLinkItem(edited, edited.groups[0].id, added.id, { name: '고친 안내' });
-  edited = ops.moveLinkItem(edited, edited.groups[0].id, added.id, -1);
-  assert.strictEqual(edited.groups[0].items[edited.groups[0].items.length - 2].name, '고친 안내');
+  assert.strictEqual(board.groups[0].title, '회원 후기');
+  assert.strictEqual(board.groups[0].items[0].name, '약수점 후기');
+  assert.strictEqual(board.groups[0].items[0].href, 'https://breezefeel.github.io/drpark/review?branch=yaksu');
+  assert.strictEqual(board.groups[0].items[0].copy, 'https://breezefeel.github.io/drpark/review?branch=yaksu');
+  assert.strictEqual(board.groups[0].items[1].name, '인천점 후기');
+  assert.strictEqual(board.groups[0].items[1].href, 'https://breezefeel.github.io/drpark/review?branch=incheon');
+  assert.strictEqual(board.groups[0].items[1].copy, 'https://breezefeel.github.io/drpark/review?branch=incheon');
+  assert.strictEqual(board.groups[1].items[0].name, '프로필');
+  let edited = ops.addLinkItem(board, board.groups[1].id, { name: '새 안내', sub: '추가', href: 'https://example.com' });
+  const added = edited.groups[1].items[edited.groups[1].items.length - 1];
+  edited = ops.updateLinkItem(edited, edited.groups[1].id, added.id, { name: '고친 안내' });
+  edited = ops.moveLinkItem(edited, edited.groups[1].id, added.id, -1);
+  assert.strictEqual(edited.groups[1].items[edited.groups[1].items.length - 2].name, '고친 안내');
   const movedGroup = ops.moveLinkGroup(edited, edited.groups[0].id, 1);
   assert.notStrictEqual(movedGroup.groups[0].id, edited.groups[0].id);
-  edited = ops.removeLinkItem(edited, edited.groups[0].id, added.id);
-  assert.ok(edited.groups[0].items.every(function (item) { return item.name !== '고친 안내'; }));
+  edited = ops.removeLinkItem(edited, edited.groups[1].id, added.id);
+  assert.ok(edited.groups[1].items.every(function (item) { return item.name !== '고친 안내'; }));
 
   const versions = [{ id: 'a', asset_key: 'price:yaksu', version_no: 1, is_current: true }];
   assert.strictEqual(ops.nextVersionNo(versions, 'price:yaksu'), 2);
@@ -335,7 +342,9 @@ function bootSms() {
   const linkSaved = await broken.api.saveLinkBoard(board);
   assert.strictEqual(linkSaved.local, true);
   const linkLoaded = await broken.api.loadLinkBoard();
-  assert.strictEqual(linkLoaded.groups[0].items[0].name, '프로필');
+  assert.strictEqual(linkLoaded.groups[0].items[0].name, '약수점 후기');
+  assert.strictEqual(linkLoaded.groups[0].items[1].name, '인천점 후기');
+  assert.strictEqual(linkLoaded.groups[1].items[0].name, '프로필');
   assert.ok(broken.calls.some(function (call) { return call.table === 'link_boards'; }));
   const snapSaved = await broken.api.rememberPayrollSnapshot(localDocs, { source: 'sheet', note: '이전' });
   assert.strictEqual(snapSaved.row.payload.people[0].rrn, undefined);
@@ -375,7 +384,10 @@ function bootSms() {
   assert.ok(receipt.indexOf('id="appTabLog"') !== -1);
   assert.ok(receipt.indexOf('id="panelLog"') !== -1);
   assert.ok(receipt.indexOf('id="workLogBody"') !== -1);
-  assert.ok(receipt.indexOf('ops-track.js?v=1') !== -1);
+  assert.ok(receipt.indexOf('ops-track.js?v=2') !== -1);
+  assert.ok(receipt.indexOf('https://breezefeel.github.io/drpark/review?branch=yaksu') !== -1);
+  assert.ok(receipt.indexOf('https://breezefeel.github.io/drpark/review?branch=incheon') !== -1);
+  assert.ok(receipt.indexOf('회원 후기') !== -1);
   assert.ok(receipt.indexOf('id="priceDriftFaq"') !== -1);
   assert.ok(receipt.indexOf('id="payrollConflict"') !== -1);
   assert.ok(receipt.indexOf('id="payrollSnapBox"') !== -1);
