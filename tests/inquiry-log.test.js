@@ -66,26 +66,36 @@ function faqFor(branch) {
   return sandbox.faqItems();
 }
 
-const ASK = '혹시 저희 센터는 어디를 보고 알게 되셨는지 알려주시면 더 잘 안내해 드릴게요.';
+const ASK = '혹시 저희 센터는 어디를 보고 알게 되셨는지도 편하게 알려 주세요.';
+const BOOKING = '두 시간대 중 편하신 시간을 말씀해주시면 확정해드리겠습니다. 혹시 두 시간 모두 어려우시면 편하신 다른 시간도 알려주세요.';
 ['yaksu', 'incheon'].forEach(function (branch) {
   const items = faqFor(branch);
   const consult = items.filter(function (it) { return it.id === 'consult'; })[0];
   assert.ok(consult, branch + ' 상담 신청 템플릿');
   assert.ok(consult.text.indexOf(ASK) !== -1, branch + ' 상담 신청에 유입 경로 질문이 있어야 한다');
+  assert.strictEqual(consult.text.indexOf('혹시 저희 센터는 어디를 보고 알게 되셨는지 알려주시면 더 잘 안내해 드릴게요.'), -1);
   assert.ok(consult.text.indexOf('남겨주신 고민 내용 잘 확인했습니다.') !== -1);
   assert.ok(consult.text.indexOf('희망 일정에 맞춰 아래 시간으로 예약을 잡아두려고 하는데 이 시간 괜찮으실까요?') !== -1);
   assert.ok(consult.text.indexOf('감사합니다.') !== -1);
   const lines = consult.text.split('\n');
   const askAt = lines.indexOf(ASK);
+  const bookAt = lines.indexOf(BOOKING);
+  const thanksAt = lines.indexOf('감사합니다.');
   assert.ok(askAt > 0, '유입 경로 질문이 한 줄이어야 한다');
+  assert.ok(bookAt !== -1 && thanksAt !== -1);
+  assert.ok(bookAt < askAt && askAt < thanksAt, '유입 경로 질문은 예약 시간 문단 다음, 감사합니다 앞이어야 한다');
   assert.strictEqual(lines[askAt - 1], '');
   assert.strictEqual(lines[askAt + 1], '');
+  assert.strictEqual(lines[thanksAt - 1], '');
 });
 
 assert.ok(receipt.indexOf('id="inquiryLogCard"') !== -1);
 assert.ok(receipt.indexOf('문의 기록') !== -1);
-assert.ok(receipt.indexOf('inquiry-log.js?v=1') !== -1);
-assert.ok(receipt.indexOf('연락처는 뒤 4자리만 적습니다.') !== -1);
+assert.ok(receipt.indexOf('inquiry-log.js?v=2') !== -1);
+assert.ok(receipt.indexOf('연락처는 알 때만 뒤 4자리를 적습니다.') !== -1);
+assert.ok(src.indexOf('선택해 주세요') !== -1);
+assert.ok(src.indexOf('data-inq-logout') === -1);
+assert.ok(src.indexOf('더 보기') !== -1);
 
 function boot(opts) {
   opts = opts || {};
@@ -177,8 +187,13 @@ function boot(opts) {
 (async function () {
   const h = boot({ session: null });
   const t = h.api._test;
-  assert.strictEqual(t.last4('010-1234-5678'), '5678');
+  assert.strictEqual(t.last4('010-1234-5678'), '01012345678');
   assert.strictEqual(t.last4('12'), '12');
+  assert.strictEqual(t.validLast4(''), true);
+  assert.strictEqual(t.validLast4('1234'), true);
+  assert.strictEqual(t.validLast4('12'), false);
+  assert.strictEqual(t.validLast4('12345'), false);
+  assert.strictEqual(t.PAGE, 10);
   assert.strictEqual(t.BOARD_ID, 'inquiry-log');
   assert.strictEqual(JSON.stringify(t.SOURCES), JSON.stringify(['당근', '네이버 플레이스', '네이버 광고', '구글 광고', '인스타·블로그', '지인 소개', '기타']));
   assert.strictEqual(JSON.stringify(t.RESULTS), JSON.stringify(['상담만', '예약', '등록']));
@@ -198,9 +213,11 @@ function boot(opts) {
   assert.strictEqual(summary.totals.yaksu.booked, 1);
   assert.strictEqual(summary.totals.yaksu.enrolled, 0);
   assert.strictEqual(summary.totals.incheon.inquiry, 1);
+  assert.strictEqual(summary.totals.incheon.booked, 1);
   assert.strictEqual(summary.totals.incheon.enrolled, 1);
   assert.strictEqual(summary.sources['당근'].yaksu.inquiry, 2);
   assert.strictEqual(summary.sources['네이버 광고'].incheon.enrolled, 1);
+  assert.strictEqual(summary.sources['네이버 광고'].incheon.booked, 1);
 
   const merged = t.mergeRows(
     [{ id: 'a', date: '2026-12-28', branch: 'yaksu', last4: '1111', source: '당근', result: '상담만', memo: 'old', updated_at: '2026-12-28T01:00:00.000Z' }],
@@ -212,21 +229,36 @@ function boot(opts) {
 
   const bad = await h.api.save({ date: '2026-12-28', branch: 'yaksu', last4: '12', source: '당근', result: '상담만' });
   assert.strictEqual(bad.ok, false);
+  const noSource = await h.api.save({ date: '2026-12-28', branch: 'yaksu', last4: '', source: '', result: '상담만' });
+  assert.strictEqual(noSource.ok, false);
+  const fullPhone = await h.api.save({ date: '2026-12-28', branch: 'yaksu', last4: '010-0000-7788', source: '당근', result: '상담만' });
+  assert.strictEqual(fullPhone.ok, false);
+
+  const noPhone = await h.api.save({
+    date: '2026-12-28',
+    branch: 'yaksu',
+    last4: '',
+    source: '인스타·블로그',
+    result: '상담만',
+    memo: '채팅 문의'
+  });
+  assert.ok(noPhone.local);
+  assert.strictEqual(h.api.rows()[0].last4, '');
 
   const saved = await h.api.save({
     date: '2026-12-28',
     branch: 'incheon',
-    last4: '010-0000-7788',
+    last4: '7788',
     source: '네이버 플레이스',
     result: '예약',
     memo: '저녁 희망'
   });
   assert.ok(saved.local);
-  assert.strictEqual(h.api.rows().length, 1);
-  assert.strictEqual(h.api.rows()[0].last4, '7788');
+  assert.strictEqual(h.api.rows().length, 2);
+  assert.strictEqual(h.api.rows().filter(function (r) { return r.last4 === '7788'; })[0].last4, '7788');
   assert.strictEqual(h.calls.length, 0);
 
-  const id = h.api.rows()[0].id;
+  const id = h.api.rows().filter(function (r) { return r.last4 === '7788'; })[0].id;
   await h.api.save({
     id: id,
     date: '2026-12-28',
@@ -236,10 +268,10 @@ function boot(opts) {
     result: '등록',
     memo: '등록함'
   });
-  assert.strictEqual(h.api.rows()[0].result, '등록');
+  assert.strictEqual(h.api.rows().filter(function (r) { return r.id === id; })[0].result, '등록');
 
   await h.api.remove(id);
-  assert.strictEqual(h.api.rows().length, 0);
+  assert.strictEqual(h.api.rows().length, 1);
 
   const online = boot({
     remoteItems: [{
@@ -253,11 +285,23 @@ function boot(opts) {
       updated_at: '2026-12-28T04:00:00.000Z'
     }]
   });
+  online.localStorage.setItem('rm_inquiry_log', JSON.stringify([{
+    id: 'local-1',
+    date: '2026-12-28',
+    branch: 'incheon',
+    last4: '',
+    source: '기타',
+    result: '상담만',
+    memo: '로그인 전',
+    updated_at: '2026-12-28T05:00:00.000Z'
+  }]));
   online.api.mount('inquiryLogCard', { branch: 'yaksu' });
-  await new Promise(function (resolve) { setTimeout(resolve, 20); });
+  await new Promise(function (resolve) { setTimeout(resolve, 40); });
   await online.api.refresh();
   assert.ok(online.calls.some(function (c) { return c.table === 'link_boards' && c.op === 'select'; }));
+  assert.ok(online.calls.some(function (c) { return c.op === 'upsert' && c.row.items.some(function (r) { return r.id === 'local-1'; }); }), '기존 팀 세션이면 이 기기 기록을 서버에 올려야 한다');
   assert.strictEqual(online.api.rows().some(function (r) { return r.id === 'remote-1'; }), true);
+  assert.strictEqual(online.api.rows().some(function (r) { return r.id === 'local-1'; }), true);
 
   await online.api.save({
     date: '2026-12-28',
