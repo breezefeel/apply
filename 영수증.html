@@ -394,6 +394,62 @@
     padding: 2px 4px 6px;
   }
   #faqCard { margin-bottom: 10px; }
+  #inquiryLogCard { margin: 0 0 12px; }
+  .inquiry-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 8px 0 10px;
+  }
+  .inquiry-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--mute);
+  }
+  .inquiry-form input,
+  .inquiry-form select {
+    width: 100%;
+    border: 1px solid #e2ddd3;
+    background: #fff;
+    border-radius: 10px;
+    padding: 10px 11px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .inquiry-memo, .inquiry-form-actions { grid-column: 1 / -1; }
+  .inquiry-form-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .inquiry-summary { margin: 10px 0 8px; }
+  .inquiry-summary-title { font-size: 13px; font-weight: 800; margin: 0 0 4px; }
+  .inquiry-summary-total { font-size: 12.5px; color: var(--mute); font-weight: 700; line-height: 1.5; margin: 0 0 8px; }
+  .inquiry-summary-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .inquiry-summary-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .inquiry-summary-table th,
+  .inquiry-summary-table td {
+    border: 1px solid #e2ddd3;
+    padding: 7px 8px;
+    text-align: left;
+    vertical-align: top;
+  }
+  .inquiry-summary-table th { background: #f6f1e6; font-weight: 800; }
+  .inquiry-item {
+    border: 1px solid #e2ddd3;
+    border-radius: 12px;
+    background: #fff;
+    margin-top: 6px;
+    padding: 10px 12px;
+  }
+  .inquiry-item.is-edit { border-color: var(--ink); }
+  .inquiry-item b { display: block; font-size: 13.5px; line-height: 1.45; }
+  .inquiry-item small { display: block; color: var(--mute); font-weight: 650; font-size: 12px; margin-top: 3px; }
+  .inquiry-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  @media (max-width: 420px) {
+    .inquiry-form { grid-template-columns: 1fr; }
+  }
   .faq-tabs {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -2767,6 +2823,11 @@
         <a class="btn-sm faq-dl" id="btnSaveDiffFront">차별성 앞</a>
         <a class="btn-sm faq-dl" id="btnSaveDiffBack">차별성 뒤</a>
       </div>
+      <section class="card no-print" id="inquiryLogCard">
+        <div class="reply-label"><span>문의 기록</span></div>
+        <p class="cert-lead">상담 답장에서 들은 유입 경로를 남깁니다. 연락처는 뒤 4자리만 적습니다.</p>
+        <div id="inquiryLogBody"></div>
+      </section>
       <p class="ocr-status no-print" id="ocrStatus"></p>
       <section class="card no-print" id="smsPanel" hidden>
         <div class="reply-label"><span id="smsTitle">수강생 문자</span></div>
@@ -3918,6 +3979,7 @@
 <script src="issue-history.js?v=2"></script>
 <script src="ops-track.js?v=2"></script>
 <script src="admin-phase3.js?v=1"></script>
+<script src="inquiry-log.js?v=1"></script>
 <script src="poster-carousel.js?v=3"></script>
 <script src="eval-sheet.js?v=3"></script>
 <script>
@@ -8365,7 +8427,18 @@
     syncCertPanel();
     syncSms();
     renderFaq();
+    syncInquiryLog();
     syncShell();
+  }
+  function syncInquiryLog() {
+    var card = $('inquiryLogCard');
+    if (!card) return;
+    var academy = isAcademyBranch();
+    card.hidden = academy;
+    if (academy) return;
+    if (window.InquiryLog) {
+      InquiryLog.mount('inquiryLogCard', { branch: consultBranch });
+    }
   }
   function faqItems() {
     if (isAcademyBranch()) return academyFaqs();
@@ -8375,6 +8448,8 @@
         '안녕하세요, OO님! 리얼무브먼트 입니다 😊',
         '',
         '남겨주신 고민 내용 잘 확인했습니다. 내원하셨을 때 자세히 살펴보고 방향을 같이 잡아보면 좋을 것 같습니다.',
+        '',
+        '혹시 저희 센터는 어디를 보고 알게 되셨는지 알려주시면 더 잘 안내해 드릴게요.',
         '',
         '희망 일정에 맞춰 아래 시간으로 예약을 잡아두려고 하는데 이 시간 괜찮으실까요?',
         '',
