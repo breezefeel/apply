@@ -639,6 +639,10 @@
     return {
       lead: '자주 쓰는 사이트를 새 탭으로 엽니다.',
       groups: [
+        { id: 'review', title: '회원 후기', items: [
+          item('y-member-review', '✍️', '약수점 후기', '회원 후기 작성', 'https://breezefeel.github.io/drpark/review?branch=yaksu'),
+          item('i-member-review', '✍️', '인천점 후기', '회원 후기 작성', 'https://breezefeel.github.io/drpark/review?branch=incheon')
+        ]},
         { id: 'guide', title: '안내', items: [
           item('profile', '🏠', '프로필', '고객용 허브 · 증상 가이드', 'https://breezefeel.github.io/drpark/'),
           item('academy', '🎓', '아카데미', '전문가 과정 · CMT · IFC · Re:Al', 'https://breezefeel.github.io/academy'),
