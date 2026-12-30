@@ -394,9 +394,11 @@ function assertNoPii(value, label) {
   assert.ok(applyIdx !== -1, 'GAS 보드 반영 지점 존재');
   assert.ok(hookIdx !== -1, 'index.html 이 섀도 비교를 호출');
   assert.ok(hookIdx > applyIdx, '화면 반영(applyBoardPayload_) 뒤에 호출');
-  assert.ok(/try \{\s*if \(window\.PhaseCShadow[\s\S]*?\} catch \(ignorePhaseCShadow\) \{\}/.test(loadBoardSrc), 'try/catch 로 격리');
-  assert.ok(!/await\s+window\.PhaseCShadow/.test(loadBoardSrc), 'await 하지 않는다(비차단)');
-  assert.ok(/var tGasStart = Date\.now\(\);\s*const data = await fetchInstructorDayBoard_/.test(loadBoardSrc), 'GAS 응답 시간 측정');
+  assert.ok(/try \{\s*if \(window\.PhaseCShadow[\s\S]*?scheduleBoardShadow[\s\S]*?\} catch \(ignorePhaseCShadow\) \{\}/.test(loadBoardSrc), 'try/catch 로 격리');
+  const shadowHookStart = loadBoardSrc.lastIndexOf('try {', hookIdx);
+  const shadowHookBlock = loadBoardSrc.slice(shadowHookStart, hookIdx + 160);
+  assert.ok(!/await\s+/.test(shadowHookBlock), '섀도 비교는 await 하지 않는다(비차단)');
+  assert.ok(/tGasStart = Date\.now\(\);\s*data = await fetchInstructorDayBoard_/.test(loadBoardSrc), 'GAS 응답 시간 측정');
   assert.ok(/gasMs: Date\.now\(\) - tGasStart/.test(loadBoardSrc), 'gasMs 전달');
 
   console.log('phase-c board shadow tests passed');
