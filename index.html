@@ -7246,6 +7246,8 @@
         replaceExisting: false,
         familyBookings: [],
         combinedNextBookingLine: '',
+        boardLineOnly: false,
+        boardLine: '',
         noBookingMessage: '',
       };
       syncNextBookingReplaceCheckUi_(false);
@@ -7275,6 +7277,9 @@
         if (hasScheduledNextBooking_(nb) && nb.previousBooking) {
           nb.display = nb.previousBooking.display || nb.display;
           nb.line = nb.previousBooking.line || (nb.display ? '📅 다음 예약: ' + nb.display : '');
+        } else if (nb.boardLineOnly && nb.boardLine) {
+          nb.display = String(nb.boardLine).replace(/^📅\s*다음\s*예약\s*[:：]\s*/, '').trim();
+          nb.line = nb.boardLine;
         } else {
           nb.display = '';
           nb.line = '';
@@ -7287,6 +7292,12 @@
           nb.display = nb.previousBooking.display || nb.display;
           nb.line = nb.previousBooking.line || (nb.display ? '📅 다음 예약: ' + nb.display : '');
         }
+        return;
+      }
+      // B1: 보드에서 받은 다음 예약 한 줄만 있을 때 — 새 날짜를 고르기 전까지 그 줄을 유지한다
+      if (nb.boardLineOnly && nb.boardLine) {
+        nb.display = String(nb.boardLine).replace(/^📅\s*다음\s*예약\s*[:：]\s*/, '').trim();
+        nb.line = nb.boardLine;
         return;
       }
       nb.display = '';
@@ -7679,7 +7690,8 @@
         return;
       }
       panel.classList.remove('loading');
-      var hasExisting = hasScheduledNextBooking_(nb);
+      var hasExisting = hasScheduledNextBooking_(nb) ||
+        !!(nb.boardLineOnly && nb.boardLine && !nb.rescheduleActive);
       if (replaceEl) {
         // 기존 다음 예약이 없으면 「변경」 의미 없음 → 비활성
         if (!hasExisting) {
@@ -7707,7 +7719,12 @@
         if (hasExisting) {
           existingWrap.classList.remove('is-empty');
           var existLabel = nb.display || '';
-          if (nb.instName) existLabel = (existLabel ? existLabel + ' · ' : '') + nb.instName;
+          if (nb.boardLineOnly && nb.boardLine) {
+            // 보드 한 줄에는 강사 이름이 이미 들어 있을 수 있어 instName 을 덧붙이지 않는다
+            existLabel = existLabel || '—';
+          } else if (nb.instName) {
+            existLabel = (existLabel ? existLabel + ' · ' : '') + nb.instName;
+          }
           existingText.textContent = existLabel || '—';
         } else {
           existingWrap.classList.add('is-empty');
@@ -7749,6 +7766,23 @@
         state.nextBooking.pickedYmd = '';
         state.nextBooking.rescheduleActive = false;
         state.nextBooking.replaceExisting = false;
+        state.nextBooking.boardLineOnly = false;
+        state.nextBooking.boardLine = '';
+        state.nextBooking.noBookingMessage = '';
+      } else if (data && data._fromBoard && String(data.nextBookingLine || '').trim()) {
+        // B1: 일일 보드에 실려 온 다음 예약 한 줄 — 구조화된 날짜는 없으니 그 줄만 그대로 보여 준다
+        var boardLine = String(data.nextBookingLine || '').trim();
+        var boardDisplay = boardLine.replace(/^📅\s*다음\s*예약\s*[:：]\s*/, '').trim();
+        state.nextBooking.fromSchedule = true;
+        state.nextBooking.previousBooking = null;
+        state.nextBooking.ymd = '';
+        state.nextBooking.timeStr = '';
+        state.nextBooking.display = boardDisplay || boardLine;
+        state.nextBooking.line = boardLine;
+        state.nextBooking.boardLineOnly = true;
+        state.nextBooking.boardLine = boardLine;
+        state.nextBooking.rescheduleActive = false;
+        state.nextBooking.replaceExisting = false;
         state.nextBooking.noBookingMessage = '';
       } else {
         state.nextBooking.fromSchedule = false;
@@ -7759,6 +7793,8 @@
         state.nextBooking.line = '';
         state.nextBooking.rescheduleActive = false;
         state.nextBooking.replaceExisting = false;
+        state.nextBooking.boardLineOnly = false;
+        state.nextBooking.boardLine = '';
         state.nextBooking.noBookingMessage = String(
           (data && data.noBookingMessage) || '한 달 이내 예약된 일정이 없습니다.'
         ).trim();
@@ -7842,6 +7878,45 @@
       var e = m && m.suffix8 ? memberExtrasEntry_(m) : null;
       if (!e || e.nextBooking == null) return null;
       return e.nextBooking;
+    }
+
+    /**
+     * B1: instructorDayBoard 행에 실려 온 다음 예약 정보를 캐시 값으로 바꾼다.
+     * - row.nextBooking 이 있으면(instructorMemberNextBooking 응답 전체) 그대로 쓴다.
+     * - row.nextBookingLine 한 줄만 있어도 재조회 없이 그 줄을 보여 주도록 최소 캐시를 만든다.
+     * 서버에 B1 패치가 없으면 두 필드가 모두 없으므로 null 이다(기존 조회 그대로).
+     */
+    function nextBookingSeedValueFromBoardRow_(row) {
+      if (!row || !row.suffix8) return null;
+      if (row.nextBooking && typeof row.nextBooking === 'object') {
+        if (row.nextBooking.ok === false || row.nextBooking.needPin) return null;
+        return row.nextBooking;
+      }
+      var line = String(row.nextBookingLine || '').trim();
+      if (!line) return null;
+      return {
+        ok: true,
+        _fromBoard: true,
+        booking: null,
+        nextBookingLine: line,
+      };
+    }
+
+    /** 방금 서버에서 받은 보드 응답(캐시 아님)의 행들로 다음 예약 캐시를 미리 채운다. */
+    function seedNextBookingCacheFromBoard_(data) {
+      if (!data || !data.members || !data.members.length) return 0;
+      var seeded = 0;
+      data.members.forEach(function (m) {
+        var seed = nextBookingSeedValueFromBoardRow_(m);
+        if (!seed) return;
+        var entry = memberExtrasEntry_(m);
+        if (!entry) return;
+        // 이미 값이 있거나 조회가 진행 중이면 덮지 않는다(출석 직후 재조회 결과 보호)
+        if (entry.nextBooking != null || entry.nextBookingPromise) return;
+        entry.nextBooking = seed;
+        seeded += 1;
+      });
+      return seeded;
     }
 
     function ensureMemberDetailCached_(m) {
@@ -7987,6 +8062,8 @@
         state.nextBooking.line = '';
         state.nextBooking.rescheduleActive = false;
         state.nextBooking.replaceExisting = false;
+        state.nextBooking.boardLineOnly = false;
+        state.nextBooking.boardLine = '';
         state.nextBooking.familyBookings = [];
         state.nextBooking.combinedNextBookingLine = '';
       }
@@ -10593,6 +10670,9 @@
     function applyBoardPayload_(data, requestYmd, applyOpts) {
       applyOpts = applyOpts || {};
       state.board = data;
+      // B1: 서버가 보드 행에 다음 예약을 실어 보내면(배포 후) 그 값으로 미리 채워 재조회를 생략한다.
+      // localStorage 에서 읽은 오래된 보드(fromCache)로는 채우지 않는다.
+      if (!applyOpts.fromCache) seedNextBookingCacheFromBoard_(data);
       state.boardOnline = !applyOpts.fromCache;
       state.boardFromCache = !!applyOpts.fromCache;
       if (!applyOpts.fromCache) state.lastBoardSyncAt = Date.now();
