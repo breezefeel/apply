@@ -3299,7 +3299,7 @@
   <div id="attendTimingLine" aria-hidden="true" style="display:none;position:fixed;left:6px;right:6px;bottom:4px;z-index:50;font-size:10px;line-height:1.35;color:#6b7280;background:rgba(255,255,255,.88);border-radius:6px;padding:3px 6px;pointer-events:none;word-break:keep-all;"></div>
 
   <script src="eval-sheet.js?v=3"></script>
-  <script src="phase-c-shadow.js?v=2"></script>
+  <script src="phase-c-shadow.js?v=3"></script>
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
     /** GitHub Pages 배포 확인용 — 오류 메시지에 표시됨 */
@@ -9660,6 +9660,31 @@
 
     async function api(payload, opts) {
       opts = opts || {};
+      // write=rpc: 강사 쓰기(출석·다음예약·취소·스케줄 재반영)만 Supabase 게이트웨이로 보낸다.
+      // 지원 액션 + write==='rpc' + 세션 PIN 일 때만 라우팅하고, 그 밖에는 null → 아래 기존 GAS 경로 100% 그대로.
+      // 라우팅된 쓰기는 실패해도 GAS 로 폴백하지 않는다(이중 출석 방지) — 오류/복구 정보를 담은 응답을 그대로 돌려준다.
+      if (payload && typeof window !== 'undefined' && window.PhaseCShadow &&
+          typeof window.PhaseCShadow.isWriteRpcAction === 'function' &&
+          typeof window.PhaseCShadow.fetchWriteRpc === 'function' &&
+          window.PhaseCShadow.isWriteRpcAction(payload.action)) {
+        var writeRpcRes = null;
+        try {
+          writeRpcRes = await window.PhaseCShadow.fetchWriteRpc(payload, opts);
+        } catch (ignoreWriteRpc) {
+          return {
+            ok: false,
+            offline: true,
+            recoverable: true,
+            message: '쓰기 요청을 처리하지 못했습니다. 처리 여부를 자동으로 확인합니다.'
+          };
+        }
+        if (writeRpcRes) {
+          if (writeRpcRes.needPin && typeof showPin === 'function') {
+            try { showPin(true); } catch (ignorePinModal) {}
+          }
+          return writeRpcRes;
+        }
+      }
       var timeoutMs = opts.timeoutMs != null ? opts.timeoutMs : 55000;
       var controller = new AbortController();
       var timer = setTimeout(function() { controller.abort(); }, timeoutMs);
@@ -10810,7 +10835,8 @@
 
         // C-2 rpc 빠른 읽기: 플래그 board === 'rpc' + 세션 PIN 이면 Supabase 게이트웨이에서 먼저 읽는다.
         // 성공(HTTP 200 + ok:true + members)이면 그대로 그리고, 실패·타임아웃·PIN 없음·플래그 아님은
-        // 조용히 null 이 되어 아래 기존 GAS 흐름으로 즉시 폴백한다. 쓰기 액션은 전부 기존 GAS 그대로.
+        // 조용히 null 이 되어 아래 기존 GAS 흐름으로 즉시 폴백한다. 쓰기는 api() 의 write=rpc 라우팅(게이트웨이 구현 3액션)으로만
+        // 게이트웨이를 쓴다.
         var tGasStart = Date.now();
         var data = null;
         var boardSource = 'gas';

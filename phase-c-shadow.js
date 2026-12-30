@@ -1,11 +1,16 @@
-/* Phase C-1 섀도 읽기(보드) 비교 + C-2 rpc 빠른 읽기 헬퍼.
+/* Phase C-1 섀도 읽기(보드) 비교 + C-2 rpc 빠른 읽기 + write=rpc 쓰기 헬퍼.
    - C-1(shadow): GAS instructorDayBoard 응답이 화면에 반영된 "뒤"에, Supabase instructor-gateway 의
      같은 조회 결과를 병렬로 받아 집계만 비교·기록한다. (화면·흐름은 GAS 그대로)
    - C-2(rpc): 플래그 board === 'rpc' 이고 세션에 PIN 이 있으면, GAS 대신 instructor-gateway 로
      보드를 먼저 읽어(4초 타임아웃) 그대로 돌려준다. 조금이라도 실패하면 조용히 null 을 돌려주고
-     호출부(loadBoard)가 즉시 기존 GAS 로 폴백한다. 쓰기 액션은 전부 GAS 그대로다.
-   - 절대 하지 않는 것: UI 변경, 예외 전파, 데이터 쓰기, 개인정보 기록.
-   - 기록에는 이름·전화·메모를 남기지 않고 집계값(행 수·오류 코드 등)만 남긴다.
+     호출부(loadBoard)가 즉시 기존 GAS 로 폴백한다.
+   - write=rpc(쓰기 전환): 플래그 write === 'rpc' 이고 세션에 PIN 이 있으면, instructor-gateway 가 실제로
+     구현한 강사 쓰기 액션(출석 instructorCompleteSession · 복구 replay instructorCompleteSessionRecover ·
+     스케줄 재반영 no-op instructorRetryScheduleSync)만 게이트웨이로 보낸다. 그 밖의 쓰기·관리 액션은
+     100% 기존 GAS 그대로다. 라우팅된 쓰기는 실패해도 GAS 로 폴백하지 않는다(이중 출석 방지).
+     legacy(현재 라이브)에서는 어떤 쓰기 요청도 건드리지 않는다(항상 null → 기존 GAS 경로).
+   - 절대 하지 않는 것: UI 변경, 예외 전파, 개인정보 기록.
+   - 기록에는 이름·전화·메모를 남기지 않고 집계값(행 수·액션 이름·오류 코드 등)만 남긴다.
    - 플래그(rpc_public_flags)는 페이지 세션당 1회만 조회해 캐시하고, 실패/3초 초과 시 legacy 로 동작한다.
    - 게이트웨이 요청 헤더는 CORS 허용 목록(content-type, x-instructor-pin)만 사용한다. */
 (function (root) {
@@ -19,9 +24,16 @@
   var SHADOW_TIMEOUT_MS = 10000;
   var RPC_TIMEOUT_MS = 4000;
   var RPC_FLAGS_WAIT_MS = 300;
+  var WRITE_RPC_TIMEOUT_MS = 15000;
+  // instructor-gateway/index.ts 가 실제로 구현한 쓰기 액션만 라우팅한다(그 밖은 100% GAS).
+  var WRITE_RPC_ACTIONS = {
+    instructorCompleteSession: true,
+    instructorCompleteSessionRecover: true,
+    instructorRetryScheduleSync: true
+  };
   var LOG_KEY = '__phaseCShadowLog';
   var LOG_MAX = 20;
-  var FALLBACK_FLAGS = { board: 'legacy' };
+  var FALLBACK_FLAGS = { board: 'legacy', write: 'legacy' };
 
   var flagsPromise = null;
   var flagsResolved = false;
@@ -107,7 +119,8 @@
           clearTimeout(timer);
           var mode = data && data.phase_c_mode;
           var board = mode && typeof mode.board === 'string' ? mode.board : 'legacy';
-          finish({ board: board });
+          var write = mode && typeof mode.write === 'string' ? mode.write : 'legacy';
+          finish({ board: board, write: write });
         }).catch(function () {
           clearTimeout(timer);
           finish(FALLBACK_FLAGS);
@@ -458,6 +471,289 @@
     }
   }
 
+  // ---- write=rpc 쓰기(출석·다음예약·취소) 헬퍼 ----------------------------------------
+  // instructor-gateway 가 실제로 구현한 쓰기 액션만 라우팅한다:
+  //   instructorCompleteSession        → rpc_complete_session (출석 + 다음예약 + 이전예약 취소)
+  //   instructorCompleteSessionRecover → rpc_complete_session (같은 clientVisitKey → replay)
+  //   instructorRetryScheduleSync      → no-op 성공(RPC 가 같은 트랜잭션에서 회차칸까지 반영)
+  // 라우팅된 쓰기는 어떤 실패에도 GAS 로 폴백하지 않는다(이중 출석 방지).
+  //   · PIN 없음 · needPin → GAS 호출 없이 {ok:false, needPin:true} (호출부가 PIN 모달 표시)
+  //   · 타임아웃 · 네트워크 · 5xx · 비정상 JSON → recoverable:true 로 돌려 기존 복구 조회
+  //     (instructorCompleteSessionRecover, 같은 clientVisitKey)가 처리하게 한다
+  //   · 429 를 포함한 4xx · 501 · 설정 오류 → 반영되지 않았음이 확실하므로 명확한 오류만 돌려준다
+  //   · 멱등키(clientVisitKey/requestId/idempotencyKey)를 포함한 본문 필드는 그대로 보낸다(PIN 은 헤더로만).
+
+  function isWriteRpcAction(action) {
+    return !!(action && WRITE_RPC_ACTIONS[String(action).trim()]);
+  }
+
+  function buildWriteBody_(payload) {
+    var body = {};
+    var src = payload && typeof payload === 'object' ? payload : {};
+    var keys = Object.keys(src);
+    for (var i = 0; i < keys.length; i += 1) {
+      var k = keys[i];
+      if (k === 'pin') continue; // PIN 원문은 본문에 남기지 않는다(헤더로만)
+      body[k] = src[k];
+    }
+    return JSON.stringify(body);
+  }
+
+  function writeError_(message, extra) {
+    var out = { ok: false, message: message };
+    if (extra) {
+      var keys = Object.keys(extra);
+      for (var i = 0; i < keys.length; i += 1) out[keys[i]] = extra[keys[i]];
+    }
+    return out;
+  }
+
+  function recordWrite_(action, ms, ok, status, error) {
+    var summary = {
+      mode: 'write_rpc',
+      action: action,
+      writeMs: ms == null ? null : Math.max(0, Math.round(ms)),
+      ok: !!ok,
+      status: status == null ? null : status,
+      error: error || null
+    };
+    try {
+      var log = root[LOG_KEY];
+      if (!Array.isArray(log)) {
+        log = [];
+        root[LOG_KEY] = log;
+      }
+      log.push(summary);
+      while (log.length > LOG_MAX) log.shift();
+      if (root.console && typeof root.console.debug === 'function') {
+        root.console.debug('[phase-c write rpc]', summary);
+      }
+    } catch (e) {}
+    return summary;
+  }
+
+  // 게이트웨이 쓰기 POST — 결과 종류만 돌려준다(resolve 전용, throw 없음).
+  function postGatewayWrite_(payload, pin, opts) {
+    return new Promise(function (resolve) {
+      var settled = false;
+      var ctrl = (typeof root.AbortController === 'function') ? new root.AbortController() : null;
+      var timer = null;
+      var externalSignal = opts && opts.signal ? opts.signal : null;
+
+      function cleanup() {
+        if (timer != null) {
+          try { clearTimeout(timer); } catch (e) {}
+          timer = null;
+        }
+        if (externalSignal && typeof externalSignal.removeEventListener === 'function') {
+          try { externalSignal.removeEventListener('abort', onExternalAbort); } catch (e) {}
+        }
+      }
+
+      function done(result) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve(result);
+      }
+
+      function onExternalAbort() {
+        try { if (ctrl) ctrl.abort(); } catch (e) {}
+        done({ kind: 'aborted' });
+      }
+
+      if (externalSignal && externalSignal.aborted) {
+        done({ kind: 'aborted' });
+        return;
+      }
+      try {
+        if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+          externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+        }
+        timer = setTimeout(function () {
+          try { if (ctrl) ctrl.abort(); } catch (e) {}
+          done({ kind: 'timeout' });
+        }, WRITE_RPC_TIMEOUT_MS);
+      } catch (e) {
+        done({ kind: 'local_error', error: safeError_(e) });
+        return;
+      }
+      try {
+        fetch(GATEWAY_URL, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-instructor-pin': pin
+          },
+          body: buildWriteBody_(payload),
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function (res) {
+          var status = (res && typeof res.status === 'number') ? res.status : 0;
+          var ok = !!(res && res.ok);
+          var bodyPromise = (res && typeof res.json === 'function') ? res.json() : Promise.resolve(null);
+          return bodyPromise.then(function (data) {
+            done({ kind: 'http', status: status, ok: ok, data: data });
+          }, function () {
+            done({ kind: 'invalid_json', status: status, ok: ok });
+          });
+        }, function (err) {
+          done({ kind: 'network', error: safeError_(err) });
+        });
+      } catch (e) {
+        done({ kind: 'local_error', error: safeError_(e) });
+      }
+    });
+  }
+
+  function normalizeRetrySync_(data) {
+    var out = {};
+    var keys = Object.keys(data || {});
+    for (var i = 0; i < keys.length; i += 1) out[keys[i]] = data[keys[i]];
+    // 게이트웨이 no-op 응답({ok,success,synced,deferred,message})을 앱이 기대하는 필드로 맞춘다
+    if (out.scheduleSynced == null) out.scheduleSynced = out.synced === true || out.ok === true;
+    if (out.scheduleSyncPartial == null) out.scheduleSyncPartial = !!out.partialSync;
+    if (out.scheduleSyncMessage == null) out.scheduleSyncMessage = out.message || '';
+    return out;
+  }
+
+  function writeHttpErrorResponse_(action, status, data, ms) {
+    var body = data && typeof data === 'object' ? data : null;
+    var msg = body && body.message ? String(body.message) : '';
+    var code = body && body.code ? String(body.code) : '';
+    recordWrite_(action, ms, false, status, 'HTTP ' + status + (code ? ' ' + code : ''));
+    if (status === 429) {
+      var extra429 = { status: 429 };
+      if (body && body.needPin) extra429.needPin = true;
+      return writeError_(msg || '요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.', extra429);
+    }
+    if (status === 503 && (code === 'PIN_NOT_CONFIGURED' || code === 'FUNCTION_MISCONFIGURED')) {
+      return writeError_(msg || '서버 설정 오류로 처리하지 못했습니다(HTTP 503). 관리자에게 알려 주세요.', { status: 503 });
+    }
+    if (status === 501) {
+      // 게이트웨이가 액션을 구현하지 않음(DB 호출 전 거절) → 반영되지 않았음이 확실
+      return writeError_('게이트웨이가 이 쓰기 기능을 아직 지원하지 않습니다(HTTP 501).', { status: 501 });
+    }
+    if (status >= 500) {
+      // 그 밖의 5xx 는 서버가 쓰기를 반영했을 수도 있다 → 복구 조회로 확인한다(GAS 재전송 금지)
+      return writeError_('서버 오류(HTTP ' + status + ') — 처리 여부를 자동으로 확인합니다.', {
+        status: status,
+        recoverable: true
+      });
+    }
+    var fallback = '서버가 요청을 거절했습니다(HTTP ' + status + ').';
+    if (status === 403) fallback = '허용되지 않은 접속 출처입니다(HTTP 403).';
+    else if (status === 404) fallback = '쓰기 게이트웨이를 찾지 못했습니다(HTTP 404).';
+    else if (status === 400) fallback = '서버가 요청 형식을 받아들이지 못했습니다(HTTP 400).';
+    return writeError_(fallback, { status: status });
+  }
+
+  function buildWriteRpcResponse_(action, r, ms) {
+    if (!r || r.kind === 'local_error') {
+      recordWrite_(action, ms, false, null, (r && r.error) || 'local_error');
+      return writeError_('요청을 준비하지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+    }
+    if (r.kind === 'timeout') {
+      recordWrite_(action, ms, false, 0, 'timeout');
+      return writeError_(
+        '서버 응답 시간 초과(약 ' + Math.round(WRITE_RPC_TIMEOUT_MS / 1000) + '초). 처리 여부를 자동으로 확인합니다.',
+        { offline: true, recoverable: true, status: 0 }
+      );
+    }
+    if (r.kind === 'network') {
+      recordWrite_(action, ms, false, 0, r.error || 'network');
+      return writeError_('네트워크 오류로 서버에 연결하지 못했습니다. 처리 여부를 자동으로 확인합니다.', {
+        offline: true,
+        recoverable: true,
+        status: 0
+      });
+    }
+    if (r.kind === 'aborted') {
+      recordWrite_(action, ms, false, 0, 'aborted');
+      return writeError_('요청이 취소되었습니다.', { aborted: true });
+    }
+    var status = r.status;
+    if (r.kind === 'invalid_json') {
+      if (r.ok === false && status >= 400 && status < 500) {
+        return writeHttpErrorResponse_(action, status, null, ms);
+      }
+      recordWrite_(action, ms, false, status, 'invalid_json');
+      return writeError_('서버 응답을 해석하지 못했습니다(HTTP ' + status + '). 처리 여부를 자동으로 확인합니다.', {
+        status: status,
+        recoverable: true
+      });
+    }
+    // kind === 'http'
+    var data = r.data;
+    if (r.ok === true && status >= 200 && status < 300) {
+      if (!data || typeof data !== 'object') {
+        recordWrite_(action, ms, false, status, 'invalid_json');
+        return writeError_('서버 응답 형식 오류 — 처리 여부를 자동으로 확인합니다.', {
+          status: status,
+          recoverable: true
+        });
+      }
+      var out = data;
+      if (out.needPin === true) {
+        // PIN 불일치(HTTP 200 + ok:false, needPin:true) — 호출부가 PIN 모달을 다시 띄운다
+        out = {};
+        var pinKeys = Object.keys(data);
+        for (var p = 0; p < pinKeys.length; p += 1) out[pinKeys[p]] = data[pinKeys[p]];
+        out.ok = false;
+        if (!out.message) out.message = '강사 PIN이 필요합니다.';
+      } else if (action === 'instructorRetryScheduleSync' && out.ok === true) {
+        out = normalizeRetrySync_(out);
+      }
+      var okFlag = out.ok === true;
+      recordWrite_(action, ms, okFlag, status, okFlag ? null : serverErrorCode_(out));
+      return out;
+    }
+    return writeHttpErrorResponse_(action, status, data, ms);
+  }
+
+  /**
+   * write === 'rpc' 이고 instructor-gateway 가 구현한 쓰기 액션일 때만 게이트웨이로 보낸다.
+   * 반환값:
+   *   - null  → 라우팅하지 않음(액션 미지원 · write 플래그 아님 · 플래그 조회 실패) → 호출부가 기존 GAS 경로 그대로 실행
+   *   - 객체  → 게이트웨이 응답(또는 라우팅된 쓰기의 오류 응답) → 호출부는 GAS 를 부르지 않고 이 값을 그대로 쓴다
+   * 절대 throw 하지 않는다.
+   */
+  function fetchWriteRpc(payload, opts) {
+    opts = opts || {};
+    try {
+      if (!payload || typeof payload !== 'object') return Promise.resolve(null);
+      var action = String(payload.action || '').trim();
+      if (!isWriteRpcAction(action)) return Promise.resolve(null);
+      return getFlags().then(function (flags) {
+        try {
+          if (!flags || flags.write !== 'rpc') return null; // legacy(현재 라이브): 기존 GAS 경로 100% 그대로
+          var pin = readPin_();
+          if (!pin) {
+            recordWrite_(action, 0, false, null, 'no_pin');
+            return writeError_('강사 PIN이 필요합니다.', { needPin: true });
+          }
+          var t0 = nowMs_();
+          return postGatewayWrite_(payload, pin, opts).then(function (r) {
+            return buildWriteRpcResponse_(action, r, Math.max(0, Math.round(nowMs_() - t0)));
+          }, function (err) {
+            recordWrite_(action, Math.max(0, Math.round(nowMs_() - t0)), false, 0, safeError_(err));
+            return writeError_('네트워크 오류로 서버에 연결하지 못했습니다. 처리 여부를 자동으로 확인합니다.', {
+              offline: true,
+              recoverable: true,
+              status: 0
+            });
+          });
+        } catch (e) {
+          recordWrite_(action, 0, false, null, safeError_(e));
+          return writeError_('요청을 준비하지 못했습니다. 새로고침 후 다시 시도해 주세요.');
+        }
+      }, function () {
+        return null;
+      });
+    } catch (e) {
+      return Promise.resolve(null);
+    }
+  }
+
   function runShadow_(gasData, date, gasMs, pin) {
     var started = nowMs_();
     var summary = {
@@ -533,6 +829,8 @@
     scheduleBoardShadow: scheduleBoardShadow,
     compareBoards: compareBoards,
     getFlags: getFlags,
-    fetchBoardRpc: fetchBoardRpc
+    fetchBoardRpc: fetchBoardRpc,
+    isWriteRpcAction: isWriteRpcAction,
+    fetchWriteRpc: fetchWriteRpc
   };
 })(typeof window !== 'undefined' ? window : this);
