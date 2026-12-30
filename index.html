@@ -7470,6 +7470,9 @@
       return !!(nb.rescheduleActive && ymd && time && isFutureNextBookingYmd_(ymd));
     }
 
+    /** 출석 전 다음예약 조회를 기다리는 최대 시간 — 넘으면 출석을 먼저 보내고 서버가 스케줄표에서 직접 찾는다 */
+    var NEXT_BOOKING_PRE_ATTEND_MAX_WAIT_MS = 1500;
+
     async function refreshNextBookingBeforeAttendAlimtalk_(m) {
       if (!m || !m.suffix8) return;
       onNextBookingInputChange();
@@ -7479,7 +7482,21 @@
       // 이미 조회 완료(예약 없음 포함) → 재조회하지 않음
       if (nb && nb.loadedKey === mk && !nb.loading) return;
       // 로딩 중이면 새 요청을 또 보내지 말고 진행 중인 조회만 기다림
-      await fetchNextBookingForMember_(m);
+      // 다만 출석 시작이 이 조회 때문에 늦어지지 않도록 최대 1.5초만 기다린다.
+      // 늦어지면 진행 중 조회는 그대로 두고, 출석 요청은 useScheduleNextBooking으로 넘어가
+      // 서버가 스케줄표에서 다음 예약을 직접 찾는다.
+      var waitTimer = null;
+      var timeoutPromise = new Promise(function(resolve) {
+        waitTimer = setTimeout(resolve, NEXT_BOOKING_PRE_ATTEND_MAX_WAIT_MS);
+      });
+      try {
+        await Promise.race([
+          Promise.resolve(fetchNextBookingForMember_(m)).catch(function() {}),
+          timeoutPromise,
+        ]);
+      } finally {
+        if (waitTimer) clearTimeout(waitTimer);
+      }
     }
 
     function updateNextBookingDateLabel_() {
@@ -7904,9 +7921,18 @@
 
     /** 출석 처리 중에는 미리 불러오기를 멈춰 서버를 비워 둔다 (끝나면 이어서). 세대가 바뀌면 false */
     var _scheduleSyncAutoBusy_ = false;
+    // 출석 직후 후속 호출(스케줄표 반영·알림톡 확인 등)과 경쟁하지 않도록 미리불러오기 재개를 잠시 늦춘다
+    var ATTEND_PREFETCH_COOLDOWN_MS = 15000;
+    var _attendPrefetchCooldownUntil = 0;
+    function markAttendPrefetchCooldown_(ms) {
+      _attendPrefetchCooldownUntil = Date.now() + (ms != null ? ms : ATTEND_PREFETCH_COOLDOWN_MS);
+    }
     async function waitWhileAttendBusy_(gen) {
       var waited = 0;
-      while ((_completeSessionInFlight || state.attendProcessing || _scheduleSyncAutoBusy_) && waited < 120000) {
+      while (waited < 120000) {
+        var attendBusy = _completeSessionInFlight || state.attendProcessing || _scheduleSyncAutoBusy_;
+        var cooldownLeft = _attendPrefetchCooldownUntil - Date.now();
+        if (!attendBusy && cooldownLeft <= 0) break;
         if (gen !== _memberExtrasPrefetchGen) return false;
         await sleepMs_(1000);
         waited += 1000;
@@ -7981,7 +8007,9 @@
       }
       var selKey = memberKey(m);
       // 같은 회원 조회가 이미 돌고 있으면 중복 API 호출하지 않음
-      if (_nextBookingInflight && _nextBookingInflight.key === selKey && _nextBookingInflight.promise) {
+      // (단, 강제 재조회가 걸려 있으면 출석 전의 오래된 조회를 기다리지 않고 새로 보낸다)
+      var forceReloadPending = !!(state.nextBooking && state.nextBooking.forceReload);
+      if (!forceReloadPending && _nextBookingInflight && _nextBookingInflight.key === selKey && _nextBookingInflight.promise) {
         return _nextBookingInflight.promise;
       }
       // 이미 이 회원 조회가 끝났으면(예약 없음 포함) 재호출하지 않음 — 선택 직후 출석 연타·미리보기 갱신 대비
@@ -8043,7 +8071,7 @@
       try {
         await run;
       } finally {
-        if (_nextBookingInflight && _nextBookingInflight.key === selKey) {
+        if (_nextBookingInflight && _nextBookingInflight.promise === run) {
           _nextBookingInflight = null;
         }
       }
@@ -8881,7 +8909,8 @@
         linkIds: linkIds,
         memo: memo || '—',
         stageNum: stageNum,
-        nextBooking: getNextBookingAlimtalkLine(),
+        // 조회 중 안내 문구(불러오는 중…)는 알림톡 문구로 넘기지 않는다
+        nextBooking: state.nextBooking && state.nextBooking.loading ? '' : getNextBookingAlimtalkLine(),
       };
     }
 
@@ -9566,7 +9595,8 @@
       var canGet = apiCanUseGet_(body);
       // 회원 목록·조회 등 작은 payload는 GET 우선 (POST→리다이렉트→unknown action 방지)
       // 진도·출석 등 큰 payload는 POST 본문
-      var usePost = opts.forcePost === true || !canGet;
+      // preferPost: 쓰기 요청(출석·스케줄 반영·복구 조회)은 가능하면 POST로 보낸다
+      var usePost = opts.forcePost === true || opts.preferPost === true || !canGet;
       try {
         var data = await apiFetchJson_(usePost ? 'POST' : 'GET', body, controller.signal);
         // POST가 리다이렉트로 본문을 잃은 경우 GET 재시도
@@ -12838,6 +12868,55 @@
     var MEMBER_SEARCH_EST_SEC = 12;
     var _memberSearchCountdownTimer = null;
     var _memberSearchCountdownSec = 0;
+    // 같은 검색어 최근 결과 캐시 (2분) · 이전 요청 취소용
+    var MEMBER_SEARCH_CACHE_LS_KEY = 'rmMemberSearchCacheV1';
+    var MEMBER_SEARCH_CACHE_TTL_MS = 2 * 60 * 1000;
+    var MEMBER_SEARCH_CACHE_MAX = 20;
+    var _memberSearchAbort = null;
+
+    function abortMemberSearch_() {
+      if (_memberSearchAbort) {
+        try { _memberSearchAbort.abort(); } catch (e) {}
+        _memberSearchAbort = null;
+      }
+    }
+
+    function memberSearchCacheKey_(query) {
+      return String(query || '').trim().toLowerCase() + '|' + boardDateYmd_();
+    }
+
+    function readMemberSearchCache_() {
+      try {
+        var raw = JSON.parse(localStorage.getItem(MEMBER_SEARCH_CACHE_LS_KEY) || '{}');
+        return raw && typeof raw === 'object' ? raw : {};
+      } catch (e) { return {}; }
+    }
+
+    function getCachedMemberSearch_(query) {
+      var store = readMemberSearchCache_();
+      var hit = store[memberSearchCacheKey_(query)];
+      if (!hit || !Array.isArray(hit.results)) return null;
+      if (Date.now() - (hit.savedAt || 0) > MEMBER_SEARCH_CACHE_TTL_MS) return null;
+      return hit;
+    }
+
+    function saveCachedMemberSearch_(query, results, truncated) {
+      var store = readMemberSearchCache_();
+      var now = Date.now();
+      var keys = Object.keys(store).filter(function(k) {
+        return store[k] && (now - (store[k].savedAt || 0)) <= MEMBER_SEARCH_CACHE_TTL_MS;
+      });
+      keys.sort(function(a, b) { return (store[b].savedAt || 0) - (store[a].savedAt || 0); });
+      keys = keys.slice(0, MEMBER_SEARCH_CACHE_MAX - 1);
+      var next = {};
+      keys.forEach(function(k) { next[k] = store[k]; });
+      next[memberSearchCacheKey_(query)] = {
+        savedAt: now,
+        results: results || [],
+        truncated: !!truncated,
+      };
+      try { localStorage.setItem(MEMBER_SEARCH_CACHE_LS_KEY, JSON.stringify(next)); } catch (e) {}
+    }
 
     function stopMemberSearchCountdown_() {
       if (_memberSearchCountdownTimer) {
@@ -12888,6 +12967,8 @@
       state.memberSearchQuery = input ? String(input.value || '').trim() : '';
       if (state._memberSearchTimer) clearTimeout(state._memberSearchTimer);
       if (!state.memberSearchQuery) {
+        abortMemberSearch_();
+        state._memberSearchReq += 1;
         stopMemberSearchCountdown_();
         renderMemberSearchResults(null);
         return;
@@ -12899,16 +12980,36 @@
     }
 
     async function runMemberSearch_(query) {
+      query = String(query || '').trim();
       if (!query) {
+        abortMemberSearch_();
         stopMemberSearchCountdown_();
         renderMemberSearchResults(null);
         return;
       }
       var reqId = ++state._memberSearchReq;
+      // 이전 검색이 아직 응답 전이면 취소해 GAS에 요청이 쌓이지 않게 한다
+      abortMemberSearch_();
+      // 같은 검색어를 2분 안에 다시 입력하면 캐시로 즉시 표시 (서버 왕복 생략)
+      var cached = getCachedMemberSearch_(query);
+      if (cached) {
+        stopMemberSearchCountdown_();
+        state.memberSearchResults = cached.results || [];
+        state.memberSearchTruncated = !!cached.truncated;
+        renderMemberSearchResults(state.memberSearchResults, null, { truncated: state.memberSearchTruncated });
+        return;
+      }
+      var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      _memberSearchAbort = controller;
       startMemberSearchCountdown_();
       renderMemberSearchResults(null, null, { loading: true });
-      var data = await api({ action: 'instructorSearchMembers', query: query, date: boardDateYmd_() }, { timeoutMs: 45000 });
+      var data = await api({ action: 'instructorSearchMembers', query: query, date: boardDateYmd_() }, {
+        timeoutMs: 45000,
+        signal: controller ? controller.signal : undefined,
+      });
+      if (_memberSearchAbort === controller) _memberSearchAbort = null;
       if (reqId !== state._memberSearchReq) return;
+      if (data && data.aborted) return;
       stopMemberSearchCountdown_();
       if (!data.ok) {
         renderMemberSearchResults([], data.message || '검색 실패');
@@ -12916,6 +13017,7 @@
       }
       state.memberSearchResults = data.results || [];
       state.memberSearchTruncated = !!data.truncated;
+      saveCachedMemberSearch_(query, state.memberSearchResults, state.memberSearchTruncated);
       renderMemberSearchResults(state.memberSearchResults, null, { truncated: state.memberSearchTruncated });
     }
 
@@ -13476,7 +13578,8 @@
       payload.scheduleInstructorIndex = m.instructorIndex;
       payload.scheduleInstructorName = m.instructorName || '';
       var nextAlimtalkLine = getNextBookingAlimtalkLine();
-      if (nextAlimtalkLine && !payload.bookNextSchedule) {
+      // 다음 예약 조회가 아직 진행 중이면 서버가 스케줄표에서 찾도록 비워 보낸다
+      if (nextAlimtalkLine && !payload.bookNextSchedule && !(state.nextBooking && state.nextBooking.loading)) {
         payload.attendAlimtalkNextBooking = nextAlimtalkLine;
       }
       var coNames = resolveFamilyCoAttendNames_(m, opts);
@@ -13663,8 +13766,21 @@
       }
       if (data.nextBookingLine || data.nextBookingBooked || data.nextBookingCancelled) {
         invalidateMemberExtrasCacheKey_(memberKey(m), 'nextBooking');
-        if (state.nextBooking) state.nextBooking.forceReload = true;
-        fetchNextBookingForMember_(m);
+        // 출석 응답의 다음 예약 줄이 지금 화면과 같고 예약 변경도 없었으면
+        // 다음 예약 정보가 그대로인 것이므로 재조회(15초)를 생략한다
+        var nbNow = state.nextBooking;
+        var nbLineNow = '';
+        if (nbNow && !nbNow.loading && nbNow.loadedKey === memberKey(m)) {
+          syncNextBookingLineFromPicker_(nbNow);
+          nbLineNow = String(nbNow.line || '').replace(/\s+/g, ' ').trim();
+        }
+        var respNbLine = String(data.nextBookingLine || '').replace(/\s+/g, ' ').trim();
+        var nbUnchanged =
+          !data.nextBookingBooked && !data.nextBookingCancelled && !!respNbLine && respNbLine === nbLineNow;
+        if (!nbUnchanged) {
+          if (state.nextBooking) state.nextBooking.forceReload = true;
+          fetchNextBookingForMember_(m);
+        }
       }
       storePendingScheduleSync_(m, data);
       refreshSectionCollapseDefaults();
@@ -14687,6 +14803,7 @@
       _attendRequestGen += 1;
       _attendFlowStartedAt = 0;
       releaseCompleteSessionInFlight_();
+      markAttendPrefetchCooldown_();
       stopAttendAlimtalkPoll_();
       state.attendRecoverAttempt = 0;
       stopAttendProcessingCountdown();
@@ -14830,6 +14947,8 @@
       state.attendProcessing = false;
       _attendFlowStartedAt = 0;
       releaseCompleteSessionInFlight_();
+      // 출석 직후 후속 호출이 끝날 때까지 미리불러오기는 잠시 쉬게 한다
+      markAttendPrefetchCooldown_();
       setSessionActionButtonsDisabled(false);
       var mk = memberKey(m);
 
@@ -15440,7 +15559,12 @@
         window.open(url, '_blank', 'noopener,noreferrer');
         return;
       }
-      if (m.suffix8 && !m.applicationPrefill) {
+      // 이미 불러온 회원 상세(미리불러오기 포함)가 있으면 재조회 없이 재사용해 창을 바로 연다
+      var cachedDetail = m.suffix8 ? peekMemberDetailCache_(m) : null;
+      if (cachedDetail && cachedDetail.ok && cachedDetail.member) {
+        mergeMemberApplicationPrefill_(m, cachedDetail.member);
+        if (cachedDetail.member.phoneDigits) m.phoneDigits = cachedDetail.member.phoneDigits;
+      } else if (m.suffix8 && !m.applicationPrefill) {
         try {
           var detail = await api({
             action: 'instructorMemberDetail',
