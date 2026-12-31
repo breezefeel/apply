@@ -173,7 +173,7 @@ function makeSandbox() {
     recordAttendTiming_: function () {},
     beginAttendFlowIfNeeded_: function () {},
     isAttendFlowOverDeadline_: function () { return false; },
-    armAttendNextBookingScrollOnce_: function () {},
+    scrollAttendToPageTop_: function () {},
     flushPendingSessionSavesBeforeAttend_: async function () { return true; },
     refreshNextBookingBeforeAttendAlimtalk_: async function () { return true; },
     buildAttendAlimtalkPayload: function () {
@@ -194,7 +194,6 @@ function makeSandbox() {
     escapeHtml: function (s) { return String(s); },
     saveMemberAttendResult_: function (mk, res) { calls.saveAttendResult.push({ mk: mk, res: res }); },
     renderSessionAlimtalkSection: function () {},
-    cancelAttendNextBookingScroll_: function () {},
     applyCompleteSessionResult: function () {},
     tryRecoverMissingMemberSession_: async function () { return false; },
     isAmbiguousCompleteSessionFailure_: function (data) {
@@ -216,7 +215,6 @@ function makeSandbox() {
     // success-branch-only helpers (not hit in these tests)
     buildInlineAttendResultHtml: function () { return ''; },
     buildSentAlimtalkText_: function () { return ''; },
-    scheduleAttendNextBookingScrollOnce_: function () {},
     rememberSentMessage_: function () {},
     startAttendAlimtalkPoll_: function () {},
     retryScheduleSyncFromResult_: function () {},
