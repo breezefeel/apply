@@ -3300,7 +3300,7 @@
   <div id="attendTimingLine" aria-hidden="true" style="display:none;position:fixed;left:6px;right:6px;bottom:4px;z-index:50;font-size:10px;line-height:1.35;color:#6b7280;background:rgba(255,255,255,.88);border-radius:6px;padding:3px 6px;pointer-events:none;word-break:keep-all;"></div>
 
   <script src="eval-sheet.js?v=3"></script>
-  <script src="phase-c-shadow.js?v=3"></script>
+  <script src="phase-c-shadow.js?v=4"></script>
   <script>
     const API_URL = 'https://script.google.com/macros/s/AKfycbwVJSc6rY5tcBSB1VaRi4DBEXGyUBr1ADFfs6QEA9Z9bu0G-0mdMAv374-MdPVYMnSaeQ/exec';
     /** GitHub Pages 배포 확인용 — 오류 메시지에 표시됨 */
@@ -9670,7 +9670,10 @@
           window.PhaseCShadow.isWriteRpcAction(payload.action)) {
         var writeRpcRes = null;
         try {
-          writeRpcRes = await window.PhaseCShadow.fetchWriteRpc(payload, opts);
+          // 지금 메모리의 PIN(state.pin)을 payload.pin 으로 넘긴다 — sessionStorage 가 비어 있거나 막혀도
+          // 헬퍼가 x-instructor-pin 헤더로 보낼 수 있게(본문에서는 pin 을 제거하고 헤더로만 보낸다).
+          var writeRpcPayload = Object.assign({ pin: state.pin }, payload);
+          writeRpcRes = await window.PhaseCShadow.fetchWriteRpc(writeRpcPayload, opts);
         } catch (ignoreWriteRpc) {
           return {
             ok: false,
@@ -10652,7 +10655,8 @@
       const pin = document.getElementById('pinInput').value.trim();
       const data = await api({ action:'instructorVerifyPin', pin:pin });
       if ((data.ok || !data.pinRequired) && !isPinRequiredResponse_(data)) {
-        state.pin = pin; sessionStorage.setItem(PIN_KEY,pin);
+        state.pin = pin;
+        try { sessionStorage.setItem(PIN_KEY,pin); } catch (ignorePinStore) {}
         // 이중 출석 방지: 대기 정보는 보드 갱신·재실행 전에 먼저 꺼내 비운다.
         var pendingPinAttend = takePendingPinAttend_();
         showPin(false);
@@ -10920,7 +10924,7 @@
         var boardSource = 'gas';
         try {
           if (window.PhaseCShadow && typeof window.PhaseCShadow.fetchBoardRpc === 'function') {
-            data = await window.PhaseCShadow.fetchBoardRpc(requestYmd, { signal: ac.signal });
+            data = await window.PhaseCShadow.fetchBoardRpc(requestYmd, { signal: ac.signal, pin: state.pin });
             if (data) boardSource = 'rpc';
           }
         } catch (ignorePhaseCRpc) {
@@ -10969,7 +10973,7 @@
         // C-1 섀도 비교: GAS 응답이 화면에 반영된 뒤에만 Supabase 게이트웨이 결과를 비동기로 비교한다(UI·흐름 무영향)
         try {
           if (window.PhaseCShadow && boardSource === 'gas' && typeof window.PhaseCShadow.scheduleBoardShadow === 'function') {
-            window.PhaseCShadow.scheduleBoardShadow(data, { date: requestYmd, gasMs: Date.now() - tGasStart });
+            window.PhaseCShadow.scheduleBoardShadow(data, { date: requestYmd, gasMs: Date.now() - tGasStart, pin: state.pin });
           }
         } catch (ignorePhaseCShadow) {}
         // 칩 목록이 뜬 뒤 히스토리·다음예약을 백그라운드로 미리 받아 선택 대기 제거
@@ -15413,9 +15417,18 @@
       if (!data.ok) {
         if (isPinRequiredResponse_(data)) {
           // PIN 불일치·미입력으로 서버가 쓰기 전에 거절 → 같은 회원·옵션·clientVisitKey 로 PIN 확인 후 1회만 재개한다.
+          // 빨간 "처리 실패" 배너는 띄우지 않고 처리 중 상태·버튼 잠금만 해제한 뒤 PIN 창을 띄운다.
           rememberPendingPinAttend_(m, progress, opts);
+          stopAttendProcessingCountdown();
+          state.attendProcessing = false;
+          state.attendRecoverAttempt = 0;
+          _attendFlowStartedAt = 0;
+          releaseCompleteSessionInFlight_();
+          setSessionActionButtonsDisabled(false);
+          renderSessionAlimtalkSection();
+          cancelAttendNextBookingScroll_();
           showPin(true);
-          showAttendResult(m, data, opts);
+          toast('강사 PIN 확인 후 출석을 이어서 진행합니다.');
           state.activeCompleteVisitKey = '';
           return;
         }
