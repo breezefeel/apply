@@ -2750,6 +2750,7 @@
       <h2 style="text-align:center;margin-bottom:12px;font-size:16px;">강사 PIN</h2>
       <input type="tel" id="pinInput" maxlength="8" placeholder="PIN" style="width:100%;padding:10px;border:1px solid #e2e8f0;border-radius:8px;">
       <button type="button" class="btn btn-primary" style="width:100%;margin-top:10px;" onclick="submitPin()">입장</button>
+      <button type="button" class="btn btn-ghost" style="width:100%;margin-top:8px;" onclick="closePin()">취소</button>
     </div>
   </div>
 
@@ -10575,16 +10576,92 @@
       }).map(function(p) { return p.id; });
     }
 
+    /** PIN 게이트 때문에 거절된 출석 1건 — submitPin() 성공 시 1회만 자동 재개한다 */
+    var _pendingPinAttend = null;
+
+    function isPinRequiredResponse_(data) {
+      return !!(data && data.ok !== true && (data.pinRequired === true || data.needPin === true));
+    }
+
+    function rememberPendingPinAttend_(m, progress, opts) {
+      if (!m) return;
+      _pendingPinAttend = {
+        member: m,
+        progress: progress,
+        // clientVisitKey·attendAlimtalk·skipAttendAlimtalk 등 원래 요청 옵션을 그대로 보관한다(이중 출석·중복 알림톡 방지)
+        opts: Object.assign({}, opts || {}),
+      };
+    }
+
+    function clearPendingPinAttend_() {
+      _pendingPinAttend = null;
+    }
+
+    function takePendingPinAttend_() {
+      var pending = _pendingPinAttend;
+      _pendingPinAttend = null;
+      return pending;
+    }
+
+    /** PIN 확인 후 자동 재개한 출석이 오류로 끝났을 때 — 원인은 살리고 "출석 버튼을 다시 눌러 주세요"를 덧붙인다 */
+    function pinAutoResumeErrorText_(reason) {
+      var cause = String(reason || '').trim().replace(/\s*다시 (?:눌러|시도해) ?주세요\.?\s*$/g, '').trim();
+      if (cause) return '출석 처리 중 오류가 발생했습니다. ' + cause + ' 출석 버튼을 다시 눌러 주세요.';
+      return '출석 처리 중 오류가 발생했습니다. 출석 버튼을 다시 눌러 주세요.';
+    }
+
+    function resetAttendUiAfterPinResumeError_() {
+      stopAttendProcessingCountdown();
+      state.attendProcessing = false;
+      state.attendRecoverAttempt = 0;
+      _attendFlowStartedAt = 0;
+      releaseCompleteSessionInFlight_();
+      setSessionActionButtonsDisabled(false);
+      renderSessionAlimtalkSection();
+    }
+
     function showPin(show) {
+      if (!show) clearPendingPinAttend_();
       document.getElementById('pinOverlay').classList.toggle('open', show);
       if (show) setTimeout(function () { document.getElementById('pinInput').focus(); }, 80);
+    }
+
+    function closePin() {
+      // PIN 창을 닫으면 대기 중인 출석은 취소한다(나중에 다른 이유로 PIN 을 넣어도 엉뚱한 회원이 출석되지 않게)
+      clearPendingPinAttend_();
+      showPin(false);
+      toast('PIN 입력을 취소했습니다.');
+    }
+
+    async function resumePendingPinAttend_(pending) {
+      if (!pending || !pending.member) return;
+      try {
+        // 보드를 먼저 최신으로 갱신하되(선택·세션 상태 유지) 방금 PIN 게이트로 막힌 출석 요청을 그대로 1회 재실행한다.
+        await loadBoard({ silent: true, keepSelection: true });
+      } catch (ignoreBoardReload) {}
+      try {
+        await runCompleteSession(pending.member, pending.progress,
+          Object.assign({}, pending.opts || {}, { _pinAutoResume: true }));
+      } catch (err) {
+        resetAttendUiAfterPinResumeError_();
+        toast(pinAutoResumeErrorText_(err && err.message ? err.message : ''));
+      }
     }
 
     async function submitPin() {
       const pin = document.getElementById('pinInput').value.trim();
       const data = await api({ action:'instructorVerifyPin', pin:pin });
-      if (data.ok || !data.pinRequired) {
-        state.pin = pin; sessionStorage.setItem(PIN_KEY,pin); showPin(false); loadBoard();
+      if ((data.ok || !data.pinRequired) && !isPinRequiredResponse_(data)) {
+        state.pin = pin; sessionStorage.setItem(PIN_KEY,pin);
+        // 이중 출석 방지: 대기 정보는 보드 갱신·재실행 전에 먼저 꺼내 비운다.
+        var pendingPinAttend = takePendingPinAttend_();
+        showPin(false);
+        if (pendingPinAttend) {
+          toast('PIN 확인 완료 · 출석 처리를 이어서 진행합니다.');
+          await resumePendingPinAttend_(pendingPinAttend);
+          return;
+        }
+        loadBoard();
       } else toast(data.message || 'PIN 확인');
     }
 
@@ -10601,6 +10678,7 @@
 
     /** 수동 새로고침 — 회원 선택·출석 결과 UI 초기화 (하단 스크롤·이전 결과 재표시 방지) */
     function clearUiAfterManualBoardRefresh_() {
+      clearPendingPinAttend_();
       stopAttendAlimtalkPoll_();
       stopAttendProcessingCountdown();
       state.inlineAttendResult = null;
@@ -12172,6 +12250,7 @@
     }
 
     function clearSelectedMember_() {
+      clearPendingPinAttend_();
       state.selected = null;
       state.selectedKey = '';
       renderMemberChips();
@@ -12349,6 +12428,7 @@
         if (!confirmLeaveProgramPlanEdits_()) return;
       }
       if (state.selectedKey && state.selectedKey !== memberKey(m)) {
+        clearPendingPinAttend_();
         saveProgressToMemberStore();
         saveMemberAttendResult_(state.selectedKey);
         if (state.attendProcessing || _completeSessionInFlight) {
@@ -14930,6 +15010,7 @@
     }
 
     function cancelAttendProcessing_() {
+      clearPendingPinAttend_();
       cancelAttendNextBookingScroll_();
       _attendRequestGen += 1;
       _attendFlowStartedAt = 0;
@@ -15085,10 +15166,16 @@
 
       if (!data.ok) {
         stopAttendAlimtalkPoll_();
+        var failMessage = String(data.message || '저장 실패');
+        if (opts._pinAutoResume && !isPinRequiredResponse_(data)) {
+          // PIN 확인 후 자동 재개한 출석이 오류로 끝남 — 원인을 살리고 출석 버튼을 다시 누르도록 안내
+          failMessage = pinAutoResumeErrorText_(failMessage);
+          toast(failMessage);
+        }
         var failResult = {
           memberKey: mk,
           title: '처리 실패',
-          html: '<p class="attend-result-error">❌ ' + escapeHtml(data.message || '저장 실패') + '</p>',
+          html: '<p class="attend-result-error">❌ ' + escapeHtml(failMessage) + '</p>',
         };
         if (mk === state.selectedKey) state.inlineAttendResult = failResult;
         saveMemberAttendResult_(mk, failResult);
@@ -15285,7 +15372,9 @@
           releaseCompleteSessionInFlight_();
           setSessionActionButtonsDisabled(false);
           renderSessionAlimtalkSection();
-          toast('진도 저장에 실패해 출석을 중단했습니다. 다시 시도해 주세요.');
+          toast(opts._pinAutoResume
+            ? pinAutoResumeErrorText_('진도 저장에 실패해 출석을 중단했습니다. 다시 시도해 주세요.')
+            : '진도 저장에 실패해 출석을 중단했습니다. 다시 시도해 주세요.');
           return;
         }
         if (!opts.skipAttendAlimtalk) {
@@ -15295,7 +15384,11 @@
             return;
           }
           if (!opts.basicAttendOnly && (opts.attendAlimtalk || _pendingAttendAlimtalk)) {
-            opts = Object.assign({}, opts, { attendAlimtalk: buildAttendAlimtalkPayload() });
+            // PIN 확인 후 자동 재개라면 처음 보낸 요청의 알림톡 옵션을 그대로 보존한다
+            var preservePinResumeAlimtalk = !!(opts._pinAutoResume && opts.attendAlimtalk);
+            opts = Object.assign({}, opts, {
+              attendAlimtalk: preservePinResumeAlimtalk ? opts.attendAlimtalk : buildAttendAlimtalkPayload(),
+            });
             _pendingAttendAlimtalk = opts.attendAlimtalk;
           }
         }
@@ -15318,6 +15411,14 @@
       }
       updateSendBar();
       if (!data.ok) {
+        if (isPinRequiredResponse_(data)) {
+          // PIN 불일치·미입력으로 서버가 쓰기 전에 거절 → 같은 회원·옵션·clientVisitKey 로 PIN 확인 후 1회만 재개한다.
+          rememberPendingPinAttend_(m, progress, opts);
+          showPin(true);
+          showAttendResult(m, data, opts);
+          state.activeCompleteVisitKey = '';
+          return;
+        }
         if (isAmbiguousCompleteSessionFailure_(data)) {
           var recovery = await tryRecoverCompleteSessionAfterFailure_(m, opts);
           if (!isAttendRequestActive_(myGen)) {
@@ -18804,7 +18905,8 @@
     document.getElementById('multiPassModal').addEventListener('click', function(e){ if(e.target===this) closeMultiPassModal(); });
     document.getElementById('samePhoneFamilyModal').addEventListener('click', function(e){ if(e.target===this) closeSamePhoneFamilyModal(); });
     document.getElementById('phonePickerModal').addEventListener('click', function(e){ if(e.target===this) closePhonePickerModal(); });
-    document.getElementById('pinInput').addEventListener('keydown', function(e){ if(e.key==='Enter') submitPin(); });
+    document.getElementById('pinInput').addEventListener('keydown', function(e){ if(e.key==='Enter') submitPin(); else if(e.key==='Escape') closePin(); });
+    document.getElementById('pinOverlay').addEventListener('click', function(e){ if(e.target===this) closePin(); });
     document.addEventListener('visibilitychange', function() {
       if (document.visibilityState === 'visible') {
         paintMemberLoadCountdown();
