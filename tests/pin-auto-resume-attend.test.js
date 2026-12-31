@@ -88,6 +88,7 @@ function makeSandbox() {
     payloads: [],
     buildAlimtalk: 0,
     verify: 0,
+    saveAttendResult: [],
   };
   let verifyResponse = { ok: true, pinRequired: true, message: '' };
   const completeQueue = [];
@@ -191,7 +192,7 @@ function makeSandbox() {
     markAttendPrefetchCooldown_: function () {},
     stopAttendAlimtalkPoll_: function () {},
     escapeHtml: function (s) { return String(s); },
-    saveMemberAttendResult_: function () {},
+    saveMemberAttendResult_: function (mk, res) { calls.saveAttendResult.push({ mk: mk, res: res }); },
     renderSessionAlimtalkSection: function () {},
     cancelAttendNextBookingScroll_: function () {},
     applyCompleteSessionResult: function () {},
@@ -280,6 +281,12 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
   const rememberIdx = execSrc.indexOf('rememberPendingPinAttend_', pinBranch);
   const showPinIdx = execSrc.indexOf('showPin(true)', pinBranch);
   assert.ok(rememberIdx > pinBranch && showPinIdx > rememberIdx, 'PIN 거절 시 대기 보관 후 PIN 창을 띄운다');
+  const pinBranchReturnIdx = execSrc.indexOf('return;', pinBranch);
+  const pinBranchSrc = execSrc.slice(pinBranch, pinBranchReturnIdx);
+  assert.strictEqual(pinBranchSrc.indexOf('showAttendResult'), -1, 'PIN 거절 시 빨간 처리 실패 배너(showAttendResult)를 띄우지 않는다');
+  assert.ok(pinBranchSrc.indexOf('stopAttendProcessingCountdown()') > -1 && pinBranchSrc.indexOf('state.attendProcessing = false') > -1, 'PIN 거절 시 처리 중 상태를 해제한다');
+  assert.ok(pinBranchSrc.indexOf('setSessionActionButtonsDisabled(false)') > -1, 'PIN 거절 시 버튼 잠금을 해제한다');
+  assert.ok(pinBranchSrc.indexOf("toast('강사 PIN 확인 후 출석을 이어서 진행합니다.')") > -1, 'PIN 확인 후 이어서 진행 안내');
   // 대기를 비우는 경로들
   assert.ok(extractFunction(html, 'closePin').includes('clearPendingPinAttend_()'), 'closePin 이 대기 정보를 비운다');
   assert.ok(extractFunction(html, 'showPin').includes('if (!show) clearPendingPinAttend_()'), 'showPin(false) 가 대기 정보를 비운다');
@@ -309,6 +316,9 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
     assert.strictEqual(sb.__calls.setButtonsDisabled[sb.__calls.setButtonsDisabled.length - 1], false, '출석 버튼 다시 활성화');
     assert.strictEqual(sb._completeSessionInFlight, false, '진행 중 잠금 해제');
     assert.ok(!sb.__calls.toast.some(function (t) { return t.indexOf('다시 눌러 주세요') > -1; }), 'PIN 거절 자체는 오류 안내를 띄우지 않는다');
+    assert.strictEqual(sb.state.inlineAttendResult, null, '빨간 처리 실패 배너를 남기지 않는다');
+    assert.strictEqual(sb.__calls.saveAttendResult.length, 0, '실패 결과를 회원 결과 영역에 저장하지 않는다');
+    assert.ok(sb.__calls.toast.indexOf('강사 PIN 확인 후 출석을 이어서 진행합니다.') > -1, 'PIN 확인 후 이어서 진행 안내 토스트');
 
     // 이제 올바른 PIN 입력
     sb.__spyRunComplete();
@@ -501,6 +511,33 @@ const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms
       'pinRequired 재발생은 일반 오류 안내 경로를 타지 않는다');
     assert.strictEqual(sb.state.attendProcessing, false, '처리 중 상태 해제');
     assert.strictEqual(sb._completeSessionInFlight, false, '잠금 해제');
+  }
+
+  // ---------- 8) PIN 거절 시 기존 결과 영역은 유지하고, sessionStorage 저장이 막혀도 state.pin 으로 재개 ----------
+  {
+    const sb = makeSandbox();
+    const member = sampleMember();
+    const prevResult = { memberKey: 'prev|이전회원', title: '이전 결과', html: '<p>이전 결과</p>' };
+    sb.state.inlineAttendResult = prevResult;
+    sb.__completeQueue.push({ ok: false, needPin: true, message: '강사 PIN이 필요합니다.' });
+    await sb.executeCompleteSession(member, { m1: ['done'] }, { skipAttendAlimtalk: true });
+
+    assert.strictEqual(sb.state.inlineAttendResult, prevResult, '이미 있던 결과 영역은 건드리지 않는다');
+    assert.strictEqual(sb.__calls.saveAttendResult.length, 0, '처리 실패 결과를 저장하지 않는다');
+    assert.strictEqual(sb.state.attendProcessing, false, '처리 중 상태 해제');
+    assert.strictEqual(sb.__calls.setButtonsDisabled[sb.__calls.setButtonsDisabled.length - 1], false, '버튼 잠금 해제');
+    assert.ok(sb.__calls.showPin.indexOf(true) > -1, 'PIN 창 표시');
+    assert.ok(sb.__calls.toast.indexOf('강사 PIN 확인 후 출석을 이어서 진행합니다.') > -1, '이어서 진행 안내');
+
+    // iOS 제한 등으로 sessionStorage.setItem 이 예외를 던져도 state.pin 으로 출석을 이어서 재개한다
+    sb.sessionStorage.setItem = function () { throw new Error('QuotaExceededError'); };
+    sb.__spyRunComplete();
+    sb.__pinInput.value = '2468';
+    sb.__setVerifyResponse({ ok: true, pinRequired: true });
+    await sb.submitPin();
+    assert.strictEqual(sb.state.pin, '2468', '메모리 PIN 저장');
+    assert.strictEqual(sb.__calls.runComplete.length, 1, '저장소 예외에도 출석 1회 재개');
+    assert.ok(sb.__calls.toast.indexOf('PIN 확인 완료 · 출석 처리를 이어서 진행합니다.') > -1, '재개 안내');
   }
 
   console.log('pin-auto-resume-attend.test.js 통과');

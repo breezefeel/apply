@@ -618,7 +618,7 @@ function makeLoadBoardSandbox(opts) {
   assert.ok(!/console\.(log|warn|error)\(/.test(src), 'console.debug 한 줄만 사용');
 
   // index.html: rpc 시도는 GAS 호출보다 앞, 실패 시에만 GAS 호출, 쓰기 액션은 전부 GAS 그대로
-  const rpcCallIdx = loadBoardSrc.indexOf('window.PhaseCShadow.fetchBoardRpc(requestYmd, { signal: ac.signal })');
+  const rpcCallIdx = loadBoardSrc.indexOf('window.PhaseCShadow.fetchBoardRpc(requestYmd, { signal: ac.signal, pin: state.pin })');
   const gasCallIdx = loadBoardSrc.indexOf('data = await fetchInstructorDayBoard_(requestYmd, opts, ac.signal)');
   assert.ok(rpcCallIdx !== -1, 'loadBoard 가 fetchBoardRpc 를 호출한다');
   assert.ok(gasCallIdx > rpcCallIdx, 'rpc 시도가 GAS 호출보다 앞');

@@ -97,11 +97,17 @@ function loadHelper(opts) {
   const store = Object.prototype.hasOwnProperty.call(opts, 'pin')
     ? (opts.pin ? { real_instructor_pin_v1: opts.pin } : {})
     : { real_instructor_pin_v1: PIN };
-  const sessionStorage = {
-    getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
-    setItem: function (k, v) { store[k] = String(v); },
-    removeItem: function (k) { delete store[k]; }
-  };
+  const sessionStorage = opts.sessionStorageThrows
+    ? {
+        getItem: function () { throw new Error('SecurityError'); },
+        setItem: function () { throw new Error('SecurityError'); },
+        removeItem: function () { throw new Error('SecurityError'); }
+      }
+    : {
+        getItem: function (k) { return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null; },
+        setItem: function (k, v) { store[k] = String(v); },
+        removeItem: function (k) { delete store[k]; }
+      };
   function setTimeoutStub(fn, ms) {
     const id = ++timerId;
     timers.set(id, { fn: fn, ms: ms });
@@ -408,6 +414,67 @@ function makeApiSandbox(opts) {
     assert.strictEqual(s.status, null);
     assert.strictEqual(s.error, 'no_pin');
     assertNoPii(env.ctx.__phaseCShadowLog, 'no_pin 로그');
+  }
+
+  // A6-b) 세션 PIN 은 비어 있어도 payload.pin 이 있으면 게이트웨이 호출 + x-instructor-pin 헤더로만 전송
+  {
+    const env = loadHelper({ write: 'rpc', pin: '' });
+    const payload = makePayload('instructorCompleteSession', { pin: '2468' });
+    const out = await env.ctx.PhaseCShadow.fetchWriteRpc(payload);
+    await drain(env);
+    assert.ok(out && out.ok === true, 'payload.pin fallback 으로 정상 처리');
+    const gw = callsTo(env, GATEWAY_PATH);
+    assert.strictEqual(gw.length, 1, '게이트웨이 1회 호출');
+    assert.strictEqual(gw[0].headers['x-instructor-pin'], '2468', 'payload.pin 을 헤더로 보낸다');
+    assert.strictEqual(gw[0].url.indexOf('2468'), -1, 'URL 에 PIN 을 남기지 않는다');
+    const body = JSON.parse(gw[0].body);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(body, 'pin'), false, '본문에 PIN 을 넣지 않는다');
+    assert.strictEqual(JSON.stringify(env.ctx.__phaseCShadowLog).indexOf('2468'), -1, '로그에 PIN 을 남기지 않는다');
+    assert.strictEqual(env.ctx.__phaseCShadowLog[0].ok, true);
+  }
+
+  // A6-c) sessionStorage 접근 자체가 막혀(예: iOS·인앱 브라우저 제한)도 payload.pin 으로 동작
+  {
+    const env = loadHelper({ write: 'rpc', sessionStorageThrows: true });
+    const payload = makePayload('instructorCompleteSession', { pin: '1357' });
+    const out = await env.ctx.PhaseCShadow.fetchWriteRpc(payload);
+    await drain(env);
+    assert.ok(out && out.ok === true, '저장소 예외에도 payload.pin 으로 처리');
+    const gw = callsTo(env, GATEWAY_PATH);
+    assert.strictEqual(gw.length, 1);
+    assert.strictEqual(gw[0].headers['x-instructor-pin'], '1357');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(JSON.parse(gw[0].body), 'pin'), false);
+  }
+
+  // A6-d) fetchBoardRpc 도 세션 PIN 이 비어 있으면 opts.pin 으로 fallback
+  {
+    const env = loadHelper({
+      board: 'rpc',
+      pin: '',
+      gateway: function () { return Promise.resolve(jsonRes({ ok: true, date: '2026-12-30', members: [] }, 200)); }
+    });
+    const out = await env.ctx.PhaseCShadow.fetchBoardRpc('2026-12-30', { pin: '2468' });
+    await drain(env);
+    assert.ok(out && Array.isArray(out.members), '보드 응답 반환');
+    const gw = callsTo(env, GATEWAY_PATH);
+    assert.strictEqual(gw.length, 1);
+    assert.strictEqual(gw[0].headers['x-instructor-pin'], '2468', 'opts.pin 을 헤더로 보낸다');
+    assert.strictEqual(gw[0].url.indexOf('2468'), -1);
+  }
+
+  // A6-e) scheduleBoardShadow 도 세션 PIN 이 비어 있으면 meta.pin 으로 fallback
+  {
+    const env = loadHelper({
+      board: 'shadow',
+      pin: '',
+      gateway: function () { return Promise.resolve(jsonRes({ ok: true, date: '2026-12-30', members: [] }, 200)); }
+    });
+    env.ctx.PhaseCShadow.scheduleBoardShadow({ ok: true, date: '2026-12-30', members: [] }, { date: '2026-12-30', gasMs: 10, pin: '2468' });
+    await drain(env);
+    const gw = callsTo(env, GATEWAY_PATH);
+    assert.strictEqual(gw.length, 1, 'meta.pin 이 있으면 섀도 조회를 건넌다');
+    assert.strictEqual(gw[0].headers['x-instructor-pin'], '2468');
+    assert.strictEqual(gw[0].url.indexOf('2468'), -1);
   }
 
   // A7) 200 { ok:false, needPin:true } (잘못된 PIN) → needPin 응답 그대로, 로그 ok false
@@ -848,10 +915,10 @@ function makeApiSandbox(opts) {
     assert.strictEqual(api.shownPin.length, 0, '정상 응답이면 PIN 모달 없음');
   }
 
-  // B4) write rpc + 세션 PIN 없음 → GAS 0회, needPin 응답 + PIN 모달 호출
+  // B4) write rpc + PIN 없음(세션·state 모두 빈 값) → GAS 0회, needPin 응답 + PIN 모달 호출
   {
     const env = loadHelper({ write: 'rpc', pin: '' });
-    const api = makeApiSandbox({ helper: env.ctx.PhaseCShadow, gasResult: { ok: true, viaGas: true } });
+    const api = makeApiSandbox({ helper: env.ctx.PhaseCShadow, statePin: '', gasResult: { ok: true, viaGas: true } });
     const out = await api.sandbox.api(makePayload(), { preferPost: true });
     await drain(env);
     assert.ok(out && out.ok === false);
@@ -859,6 +926,21 @@ function makeApiSandbox(opts) {
     assert.strictEqual(api.gasCalls.length, 0, 'PIN 없으면 GAS 로 쓰지 않는다');
     assert.strictEqual(callsTo(env, GATEWAY_PATH).length, 0, 'PIN 없으면 게이트웨이도 부르지 않는다');
     assert.deepStrictEqual(api.shownPin, [true], 'PIN 모달을 띄운다');
+  }
+
+  // B4-b) 세션 저장소는 비었지만 state.pin 이 있으면 → 게이트웨이로 PIN 헤더를 보내 처리한다(통신 0.0초 needPin 방지)
+  {
+    const env = loadHelper({ write: 'rpc', pin: '' });
+    const api = makeApiSandbox({ helper: env.ctx.PhaseCShadow, statePin: '2468', gasResult: { ok: true, viaGas: true } });
+    const out = await api.sandbox.api(makePayload(), { preferPost: true });
+    await drain(env);
+    assert.ok(out && out.ok === true && out.completed === true, '게이트웨이 응답 반환');
+    assert.strictEqual(api.gasCalls.length, 0, 'GAS 로 가지 않는다');
+    const gw = callsTo(env, GATEWAY_PATH);
+    assert.strictEqual(gw.length, 1, '게이트웨이 1회 호출');
+    assert.strictEqual(gw[0].headers['x-instructor-pin'], '2468', 'state.pin 을 헤더로 보낸다');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(JSON.parse(gw[0].body), 'pin'), false, '본문에 PIN 없음');
+    assert.strictEqual(api.shownPin.length, 0, 'PIN 모달 없음');
   }
 
   // B5) 잘못된 PIN(200 needPin) → GAS 0회, needPin 응답 + PIN 모달 호출
@@ -1061,7 +1143,7 @@ function makeApiSandbox(opts) {
   });
 
   // index.html: write rpc 훅은 api() 안, GAS 호출보다 앞, legacy 경로(본문 형식) 그대로
-  assert.ok(apiSrc.indexOf('window.PhaseCShadow.fetchWriteRpc(payload, opts)') !== -1, 'api 가 fetchWriteRpc 를 호출');
+  assert.ok(apiSrc.indexOf('window.PhaseCShadow.fetchWriteRpc(writeRpcPayload, opts)') !== -1, 'api 가 fetchWriteRpc 를 호출');
   assert.ok(apiSrc.indexOf('window.PhaseCShadow.isWriteRpcAction(payload.action)') !== -1, 'api 가 화이트리스트를 먼저 확인');
   assert.ok(apiSrc.indexOf("var body = JSON.stringify(Object.assign({ pin: state.pin }, payload));") !== -1, 'GAS 본문 형식 그대로');
   const hookIdx = apiSrc.indexOf('isWriteRpcAction(payload.action)');
@@ -1071,7 +1153,11 @@ function makeApiSandbox(opts) {
   assert.ok(/writeRpcRes\.needPin[\s\S]*?showPin\(true\)/.test(apiSrc), 'needPin 이면 PIN 모달 호출');
   assert.ok(/catch \(ignoreWriteRpc\) \{[\s\S]*?recoverable: true/.test(apiSrc), '헬퍼 throw 시에도 GAS 재전송 없이 복구 오류');
   assert.ok(html.indexOf('instructor-gateway') === -1, 'index.html 에 게이트웨이 URL 없음(헬퍼에만 존재)');
-  assert.ok(html.indexOf('<script src="phase-c-shadow.js?v=3"></script>') !== -1, '스크립트 캐시버스터 v=3');
+  assert.ok(src.indexOf('readPin_(payload.pin)') !== -1, 'fetchWriteRpc 가 payload.pin 으로 fallback');
+  assert.ok(src.indexOf('readPin_(opts.pin)') !== -1, 'fetchBoardRpc 가 opts.pin 으로 fallback');
+  assert.ok(src.indexOf('readPin_(meta && meta.pin)') !== -1, 'scheduleBoardShadow 가 meta.pin 으로 fallback');
+  assert.ok(apiSrc.indexOf('Object.assign({ pin: state.pin }, payload)') !== -1, 'api 가 state.pin 을 payload.pin 으로 전달');
+  assert.ok(html.indexOf('<script src="phase-c-shadow.js?v=4"></script>') !== -1, '스크립트 캐시버스터 v=4');
   assert.ok(html.indexOf('<script src="phase-c-shadow.js') < html.indexOf('<script>\n    const API_URL'), '메인 스크립트 전에 로드');
 
   console.log('phase-c write rpc tests passed');

@@ -54,14 +54,25 @@
     return m[1] + '-' + m[2] + '-' + m[3];
   }
 
-  function readPin_() {
+  function normalizePin_(value) {
     try {
-      var ss = root.sessionStorage;
-      if (!ss || typeof ss.getItem !== 'function') return '';
-      return String(ss.getItem(PIN_KEY) || '').trim();
+      return String(value == null ? '' : value).trim();
     } catch (e) {
       return '';
     }
+  }
+
+  // 세션에 기억된 PIN 우선, 세션 저장소가 비어 있거나 막혀 있으면(iOS·인앱 브라우저 제한 등)
+  // 호출부가 넘긴 PIN(payload.pin·opts.pin)으로 fallback. PIN 은 오직 x-instructor-pin 헤더로만 보낸다.
+  function readPin_(fallbackPin) {
+    try {
+      var ss = root.sessionStorage;
+      if (ss && typeof ss.getItem === 'function') {
+        var stored = normalizePin_(ss.getItem(PIN_KEY));
+        if (stored) return stored;
+      }
+    } catch (e) {}
+    return normalizePin_(fallbackPin);
   }
 
   function safeError_(err) {
@@ -446,7 +457,7 @@
       if (!ymd) return Promise.resolve(null);
       return getFlagsForLoad_().then(function (flags) {
         if (!flags || flags.board !== 'rpc') return null; // legacy/shadow: 손대지 않음
-        var pin = readPin_();
+        var pin = readPin_(opts.pin);
         if (!pin) {
           recordRpc_(ymd, 0, null, false, null, 'no_pin');
           return null;
@@ -726,7 +737,7 @@
       return getFlags().then(function (flags) {
         try {
           if (!flags || flags.write !== 'rpc') return null; // legacy(현재 라이브): 기존 GAS 경로 100% 그대로
-          var pin = readPin_();
+          var pin = readPin_(payload.pin);
           if (!pin) {
             recordWrite_(action, 0, false, null, 'no_pin');
             return writeError_('강사 PIN이 필요합니다.', { needPin: true });
@@ -806,8 +817,8 @@
   function scheduleBoardShadow(gasData, meta) {
     try {
       if (!gasData || gasData.ok !== true) return;
-      var pin = readPin_();
-      if (!pin) return; // 세션에 PIN 이 없으면 조용히 건너뜀
+      var pin = readPin_(meta && meta.pin);
+      if (!pin) return; // 세션·호출부 어디에도 PIN 이 없으면 조용히 건너뜀
       var date = normalizeDate_((meta && meta.date) || gasData.date);
       if (!date) return;
       var gasMs = null;
