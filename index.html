@@ -3318,8 +3318,9 @@
     const BOARD_LOAD_TIMEOUT_MS = BOARD_LOAD_ATTEMPT_TIMEOUTS_MS[0];
     const BOARD_LOAD_TIMEOUT_SEC = Math.round(BOARD_LOAD_TIMEOUT_MS / 1000);
     const BOARD_LOAD_RETRY_GAP_MS = 800;
-    /** 회원 목록 UI 카운트다운용 예상 시간(초) — 첫 시도 기준 */
-    const BOARD_LOAD_ESTIMATE_SEC = Math.round(BOARD_LOAD_TIMEOUT_MS / 1000);
+    /** 회원 목록 UI 카운트다운용 예상 시간(초) — 화면 표시용. Supabase RPC 실측(0.1~0.7초) 기준.
+        GAS 폴백 타임아웃(BOARD_LOAD_TIMEOUT_MS = 40초)과는 분리한다. */
+    const BOARD_LOAD_ESTIMATE_SEC = 3;
     const BOARD_CACHE_LS_KEY = 'real_instructor_board_cache_v1';
     const BOARD_CACHE_MAX_DATES = 4;
     const PIN_KEY = 'real_instructor_pin_v1';
@@ -14866,11 +14867,11 @@
       el.style.display = 'block';
     }
 
-    /** 출석 처리 Apps Script 왕복 예상 시간(초) — UI 카운트다운 표시용 (2026-12-08 준규 님: 20초) */
-    var ATTEND_PROCESS_EST_SEC = 20;
+    /** 출석 처리 왕복 예상 시간(초) — UI 카운트다운 표시용. Supabase RPC 실측(1~4초) 기준 (2026-12-31) */
+    var ATTEND_PROCESS_EST_SEC = 5;
     /** '평소보다 조금 더 걸리고 있어요 · 경과 N초 · 중단' 버튼이 나오는 기준(초) — 예상 표시와 분리.
-        예상 표시를 20초로 줄여도 중단 버튼은 예전처럼 60초 뒤에 나오게 둔다 (정상 처리 중 조기 중단 방지). */
-    var ATTEND_PROCESS_OVERDUE_SEC = 60;
+        Supabase 쓰기 게이트웨이 타임아웃(phase-c-shadow.js WRITE_RPC_TIMEOUT_MS = 15초)에 맞춰 15초부터 중단 버튼을 띄운다. */
+    var ATTEND_PROCESS_OVERDUE_SEC = 15;
     /** 타임아웃 후 서버 상태 복구 재시도 최대 횟수 (무한 루프 방지) */
     var ATTEND_PROCESS_MAX_RECOVER_ATTEMPTS = 2;
     // 네트워크·시트 부하가 큰 시간대에도 조기 중단을 피하기 위해 허용 시간을 넉넉히 둔다.
