@@ -96,6 +96,32 @@ assert.ok(byId(yaksu, 'renew').ad === true, '기존 재등록 광고 템플릿�
 assert.ok(byId(yaksu, 'checkin').text.indexOf('(광고)') === 0);
 assert.ok(byId(yaksu, 'renew').text.indexOf('무료수신거부') !== -1);
 
+const NOSHOW_TEXT = [
+  '안녕하세요, #{이름}님! 리얼무브먼트입니다 😊',
+  '',
+  '오늘 첫 예약 시간에 뵙지 못해서, 혹시 무슨 일이 있으셨나 싶어 연락드렸어요. 전화가 연결되지 않아 문자로 남겨요.',
+  '',
+  '바쁘셨거나 일정이 바뀌셨다면 괜찮아요. 편하신 날짜와 시간대를 답장으로 알려주시면 다시 예약 잡아드릴게요.',
+  '',
+  '감사합니다!'
+].join('\n');
+
+[yaksu, incheon].forEach(function (list) {
+  const ids = list.map(function (t) { return t.id; });
+  const cancelAt = ids.indexOf('cancel');
+  assert.ok(cancelAt !== -1, 'cancel 템플릿이 있어야 한다');
+  assert.strictEqual(ids[cancelAt + 1], 'noshow', 'noshow는 cancel 바로 다음에 있어야 한다');
+  const t = byId(list, 'noshow');
+  assert.strictEqual(t.label, '첫 예약 노쇼 안부');
+  assert.strictEqual(t.ad, undefined, 'noshow 에는 ad 플래그가 없어야 한다');
+  assert.strictEqual(t.text, NOSHOW_TEXT);
+  assert.ok(t.text.indexOf('\n\n') !== -1, '문단 사이 빈 줄이 있어야 한다');
+  assert.strictEqual(t.text.indexOf('(광고)'), -1);
+  assert.strictEqual(t.text.indexOf('080'), -1);
+  assert.strictEqual(t.text.indexOf('수신거부'), -1);
+  assert.strictEqual(t.text.indexOf('이소연'), -1);
+});
+
 NON_AD.forEach(function (spec) {
   [yaksu, incheon].forEach(function (list) {
     const t = byId(list, spec.id);
@@ -206,6 +232,21 @@ NON_AD.forEach(function (spec) {
     assert.strictEqual(result.confirms[0].indexOf('(광고 문자)'), -1);
     assert.ok(result.confirms[0].indexOf('홍길동') !== -1);
   });
+});
+
+['yaksu', 'incheon'].forEach(function (branch) {
+  const text = byId(templatesFor(branch), 'noshow').text;
+  const copied = String(text || '');
+  assert.strictEqual(copied, NOSHOW_TEXT, 'noshow / ' + branch + ' 복사 원문이 문단 빈 줄을 유지해야 한다');
+  assert.ok(copied.indexOf('😊\n\n오늘 첫 예약') !== -1);
+  assert.ok(copied.indexOf('남겨요.\n\n바쁘셨거나') !== -1);
+  assert.ok(copied.indexOf('드릴게요.\n\n감사합니다!') !== -1);
+  const result = bootSend({ branch: branch, templateId: 'noshow', text: text, optout: '' });
+  assert.strictEqual(result.status, '', 'noshow / ' + branch + ' 는 080 없이 광고 검사에 걸리면 안 된다: ' + result.status);
+  assert.strictEqual(result.confirms.length, 1, 'noshow / ' + branch + ' 는 확인 창까지 가야 한다');
+  assert.ok(result.confirms[0].indexOf('첫 예약 노쇼 안부') !== -1, '확인 창에 템플릿 라벨이 있어야 한다');
+  assert.strictEqual(result.confirms[0].indexOf('(광고 문자)'), -1);
+  assert.ok(result.confirms[0].indexOf('홍길동') !== -1);
 });
 
 const adBlocked = bootSend({
