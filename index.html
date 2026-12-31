@@ -8451,85 +8451,15 @@
       return false;
     }
 
-    var _attendResultScrollTimer = null;
-    /** 출석 완료 버튼으로 처리가 시작된 뒤에만 켜고, 스크롤을 예약한 순간 끈다. */
-    var _attendNextBookingScrollArmed = false;
-    /** 버튼을 누른 뒤 사용자가 직접 화면을 움직이면, 이후 자동 이동은 하지 않는다. */
-    var _attendUserMovedScroll = false;
-    var _attendUserScrollBound = false;
-    /** 출석 처리가 화면을 옮기는 동안의 scroll 이벤트는 사용자 이동이 아니다. */
-    var _attendProgrammaticScrolling = false;
-    var _attendProgrammaticScrollTimer = null;
-
     function scrollToMemberSection() {
-      cancelAttendNextBookingScroll_();
       var chips = document.getElementById('memberChips');
       var target = chips ? chips.closest('.card') : document.querySelector('main .card');
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
-    function noteAttendUserMovedScroll_() {
-      if (!state.attendProcessing && !_attendNextBookingScrollArmed) return;
-      _attendUserMovedScroll = true;
-      cancelAttendNextBookingScroll_();
-    }
-
-    function markProgrammaticAttendScroll_() {
-      _attendProgrammaticScrolling = true;
-      if (_attendProgrammaticScrollTimer) clearTimeout(_attendProgrammaticScrollTimer);
-      // smooth scrollBy는 scroll 이벤트가 애니메이션이 끝난 뒤까지 이어진다.
-      // 두 명 출석은 확인 창 뒤에 카운트다운 이동이 더 길어, 이걸 사용자 이동으로 보면 완료 스크롤이 취소된다.
-      _attendProgrammaticScrollTimer = setTimeout(function() {
-        _attendProgrammaticScrolling = false;
-        _attendProgrammaticScrollTimer = null;
-      }, 1800);
-    }
-
-    function onAttendPageScroll_() {
-      if (_attendProgrammaticScrolling) return;
-      noteAttendUserMovedScroll_();
-    }
-
-    function bindAttendUserScrollCancel_() {
-      if (_attendUserScrollBound) return;
-      _attendUserScrollBound = true;
-      window.addEventListener('wheel', noteAttendUserMovedScroll_, { capture: true, passive: true });
-      window.addEventListener('touchmove', noteAttendUserMovedScroll_, { capture: true, passive: true });
-      window.addEventListener('scroll', onAttendPageScroll_, { passive: true });
-      window.addEventListener('scrollend', function() {
-        if (!_attendProgrammaticScrolling) return;
-        if (_attendProgrammaticScrollTimer) {
-          clearTimeout(_attendProgrammaticScrollTimer);
-          _attendProgrammaticScrollTimer = null;
-        }
-        _attendProgrammaticScrolling = false;
-      }, { passive: true });
-      window.addEventListener('keydown', function(e) {
-        var k = e.key;
-        if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp' || k === 'Home' || k === 'End' || k === ' ') {
-          noteAttendUserMovedScroll_();
-        }
-      }, true);
-    }
-
-    function armAttendNextBookingScrollOnce_() {
-      _attendUserMovedScroll = false;
-      _attendNextBookingScrollArmed = true;
-      bindAttendUserScrollCancel_();
-    }
-
-    var _attendNextBookingScrollUnlisten = null;
-
-    function cancelAttendNextBookingScroll_() {
-      _attendNextBookingScrollArmed = false;
-      if (_attendResultScrollTimer) {
-        clearTimeout(_attendResultScrollTimer);
-        _attendResultScrollTimer = null;
-      }
-      if (_attendNextBookingScrollUnlisten) {
-        _attendNextBookingScrollUnlisten();
-        _attendNextBookingScrollUnlisten = null;
-      }
+    /** 출석 버튼으로 처리를 시작할 때 화면을 페이지 맨 위(헤더·회원 카드)로 올린다 */
+    function scrollAttendToPageTop_() {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     /** 요소 바닥이 보이는 화면 하단에 오도록 스크롤 (필요 시 spacer로 여유 확보) */
@@ -8565,20 +8495,7 @@
         }
       }
       if (Math.abs(delta) < 2) return;
-      if (opts.markAttendScroll) markProgrammaticAttendScroll_();
       window.scrollBy({ top: delta, behavior: opts.behavior || 'smooth' });
-    }
-
-    /** 「다음 예약」 날짜 블록의 바닥이 보이는 화면 하단에 오도록 한 번 이동 */
-    function scrollNextBookingBlockToViewportBottom_() {
-      var panel = document.getElementById('nextBookingPanel');
-      var target = document.getElementById('nextBookingExisting');
-      if (!panel || panel.hidden || !target || target.hidden) return;
-      scrollElementBottomToViewportBottom_(target, {
-        gap: 12,
-        spacerId: 'attendScrollSpacer',
-        markAttendScroll: true,
-      });
     }
 
     var _memberSelectScrollTimer = null;
@@ -8615,60 +8532,6 @@
     function maybeRescrollSessionCheckAfterHistory_() {
       if (!_memberSelectScrollPending || state.memberDetailLoading) return;
       scheduleScrollSessionCheckPanelToBottom_();
-    }
-
-    /**
-     * 출석 완료 직후 한 번만 예약. 이미 예약됐거나 버튼으로 시작하지 않았으면 아무것도 하지 않는다.
-     * 타이머를 다시 걸지 않아, 이후 결과 갱신이 스크롤을 되돌리거나 반복하지 않는다.
-     */
-    function scheduleAttendNextBookingScrollOnce_() {
-      if (_attendUserMovedScroll) {
-        cancelAttendNextBookingScroll_();
-        return;
-      }
-      if (!_attendNextBookingScrollArmed) return;
-      if (_attendResultScrollTimer) return;
-      _attendNextBookingScrollArmed = false;
-      _attendResultScrollTimer = window.setTimeout(function() {
-        _attendResultScrollTimer = null;
-        if (_attendUserMovedScroll) return;
-        if (state.attendProcessing) return;
-        var result = state.inlineAttendResult;
-        if (!result || result.memberKey !== state.selectedKey) return;
-        var title = String(result.title || '');
-        if (title.indexOf('완료') < 0) return;
-        scrollNextBookingBlockToViewportBottom_();
-      }, 180);
-    }
-
-    /** 출석 카운트다운 막대를 현재 화면 높이에 맞춰 화면 중앙에 둔다 */
-    function scrollAttendCountdownToViewportCenter_(smooth) {
-      var bar = document.getElementById('sessionAttendCountdownBar');
-      if (!bar || bar.hidden) return;
-      var spacer = document.getElementById('attendScrollSpacer');
-      if (spacer) spacer.style.height = '0px';
-      var gap = 16;
-      var viewH = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-      var rect = bar.getBoundingClientRect();
-      var delta = (rect.height + gap * 2 >= viewH)
-        ? (rect.top - gap)
-        : (rect.top + rect.height / 2 - viewH / 2);
-      if (delta > 1) {
-        var maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        var room = maxScroll - window.scrollY;
-        if (delta > room + 1) {
-          if (!spacer) {
-            spacer = document.createElement('div');
-            spacer.id = 'attendScrollSpacer';
-            spacer.setAttribute('aria-hidden', 'true');
-            document.body.appendChild(spacer);
-          }
-          spacer.style.height = Math.ceil(delta - room + 2) + 'px';
-        }
-      }
-      if (Math.abs(delta) < 2) return;
-      markProgrammaticAttendScroll_();
-      window.scrollBy({ top: delta, behavior: smooth === false ? 'auto' : 'smooth' });
     }
 
     function buildBasicAttendAlimtalkPreviewText_(m, data) {
@@ -13584,10 +13447,6 @@
           : slotIndex + '번 슬롯을 고정 프로그램으로 적용했습니다');
         renderProgramPlanSaveSlotGrid_(_programPlanSaveSlot);
         renderProgramPlanLoadSlotList_(m.programPlanSlots);
-        try {
-          var listEl = document.getElementById('pinnedProgramPlanList');
-          if (listEl) listEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        } catch (scrollErr) {}
       } catch (loadErr) {
         toast((loadErr && loadErr.message) || '프로그램 불러오기 중 오류가 발생했습니다');
       } finally {
@@ -15016,7 +14875,6 @@
 
     function cancelAttendProcessing_() {
       clearPendingPinAttend_();
-      cancelAttendNextBookingScroll_();
       _attendRequestGen += 1;
       _attendFlowStartedAt = 0;
       releaseCompleteSessionInFlight_();
@@ -15151,7 +15009,6 @@
         state.inlineAttendResult = null;
         renderSessionAlimtalkSection();
         startAttendProcessingCountdown_();
-        scrollAttendCountdownToViewportCenter_(true);
       } else {
         renderSessionAlimtalkSection();
         tickAttendProcessingCountdown_();
@@ -15185,7 +15042,6 @@
         if (mk === state.selectedKey) state.inlineAttendResult = failResult;
         saveMemberAttendResult_(mk, failResult);
         renderSessionAlimtalkSection();
-        cancelAttendNextBookingScroll_();
         return;
       }
 
@@ -15208,8 +15064,6 @@
       if (mk === state.selectedKey) state.inlineAttendResult = okResult;
       saveMemberAttendResult_(mk, okResult);
       renderSessionAlimtalkSection();
-      if (data.completed) scheduleAttendNextBookingScrollOnce_();
-      else cancelAttendNextBookingScroll_();
       if (showAlimtalkUi) {
         var sentBody = okResult.sentText;
         if (!sentBody && opts.basicAttendOnly) sentBody = buildBasicAttendAlimtalkPreviewText_(m, data);
@@ -15341,7 +15195,7 @@
           return;
         }
         _completeSessionInFlight = true;
-        armAttendNextBookingScrollOnce_();
+        scrollAttendToPageTop_();
         recordAttendTiming_('start', { pressAt: Date.now() });
       }
       var myGen = ++_attendRequestGen;
@@ -15427,7 +15281,6 @@
           releaseCompleteSessionInFlight_();
           setSessionActionButtonsDisabled(false);
           renderSessionAlimtalkSection();
-          cancelAttendNextBookingScroll_();
           showPin(true);
           toast('강사 PIN 확인 후 출석을 이어서 진행합니다.');
           state.activeCompleteVisitKey = '';
@@ -18512,17 +18365,9 @@
       if (!t || !t.closest || !t.closest('#evalModal.open')) return;
       var tag = (t.tagName || '').toLowerCase();
       if (tag !== 'textarea' && tag !== 'input' && tag !== 'select') return;
-      var scrollFocused = function () {
-        syncEvalModalViewport_();
-        try {
-          t.scrollIntoView({ block: 'center', behavior: 'smooth', inline: 'nearest' });
-        } catch (err) {
-          try { t.scrollIntoView(true); } catch (err2) { /* ignore */ }
-        }
-      };
-      scrollFocused();
-      setTimeout(scrollFocused, 80);
-      setTimeout(scrollFocused, 320);
+      syncEvalModalViewport_();
+      setTimeout(syncEvalModalViewport_, 80);
+      setTimeout(syncEvalModalViewport_, 320);
     }
 
     function setupEvalModalViewport_() {
