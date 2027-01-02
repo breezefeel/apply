@@ -14,7 +14,7 @@ assert.ok(start !== -1 && end > start, '집계 함수 구간이 있어야 한다
 const source = sourceText.slice(start + startMark.length, end);
 const api = new Function(
   source +
-    '\nreturn { payrollClassifySlot_, countPayrollSlots_, payrollCountFromGrid_, payrollFinalSummary_, payrollBuildWritePlan_, payrollApplyWritePlan_, payrollChooseSummaryRow_, payrollConsultUnit_, payrollCaseUnit_, payrollDayLineText_ };'
+    '\nreturn { payrollClassifySlot_, countPayrollSlots_, payrollCountFromGrid_, payrollFinalSummary_, payrollBuildWritePlan_, payrollApplyWritePlan_, payrollChooseSummaryRow_, payrollConsultUnit_, payrollCaseUnit_, payrollDayLineText_, payrollSessionCellText_ };'
 )();
 
 // ---------------------------------------------------------------------------
@@ -185,6 +185,27 @@ const sangminOne = api.countPayrollSlots_([
   { time: '10:30', name: '강예린\n\t010-8028-1390', session: '체험단' }
 ], 'sangmin', '2026-12-01');
 assert.strictEqual(sangminOne.count, 2, '이상민 1칸 = 1건');
+
+// 회차 칸이 시트에서 날짜(m/d)로 저장돼 getValues()가 Date를 주는 경우 → 'M/D' 문자열로 되돌려 회차 인정
+assert.strictEqual(api.payrollSessionCellText_(new Date(2026, 0, 8)), '1/8');
+assert.strictEqual(api.payrollSessionCellText_(new Date(2027, 1, 16)), '2/16');
+assert.strictEqual(api.payrollSessionCellText_(new Date(2026, 7, 8)), '8/8');
+assert.strictEqual(api.payrollSessionCellText_('2/16'), '2/16', '문자열 회차는 그대로');
+const dateCellsGrid = [
+  ['S', '12월 01일 (화)', '', '', '', '', ''],
+  ['시간', '박준규', '회차', '최진옥', '회차', '이상민', '회차'],
+  ['10:00', '', '', '김현지\n010-8249-6575', new Date(2026, 7, 8), '정문영\n010-8805-8563', new Date(2026, 1, 8)],
+  ['10:30', '', '', '〃', '〃', '', ''],
+  ['11:00', '', '', '', '', '이효순\n010-5310-5695', new Date(2027, 1, 16)],
+  ['취소/변경', '', '', '', '', '', '']
+];
+const choiDateCells = api.payrollCountFromGrid_(dateCellsGrid, '2026-12', 'choi');
+assert.strictEqual(choiDateCells.count, 1, 'Date(2026-08-08)→8/8 최진옥 페어 1건 인정');
+assert.strictEqual(choiDateCells.needsReview.length, 0, 'Date 회차는 확인 필요로 빠지지 않는다');
+const sangminDateCells = api.payrollCountFromGrid_(dateCellsGrid, '2026-12', 'sangmin');
+assert.strictEqual(sangminDateCells.count, 2, 'Date(2026-02-08)→2/8, Date(2027-02-16)→2/16 각 1건 인정');
+assert.strictEqual(sangminDateCells.needsReview.length, 0);
+assert.deepStrictEqual(sangminDateCells.days, [{ date: '2026-12-01', count: 2, consults: 0 }]);
 
 // ---------------------------------------------------------------------------
 // 2. 상담 보너스 단가 분리 (최진옥 15,000원 · 이상민 7,500원)
