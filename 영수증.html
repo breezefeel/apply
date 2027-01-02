@@ -829,11 +829,18 @@
     padding: 10px 12px;
     font-size: 12.5px;
     line-height: 1.45;
-    max-height: 240px;
+    max-height: 340px;
     overflow: auto;
   }
   .doc-case-report ul { margin: 4px 0 8px; padding-left: 18px; }
   .doc-case-report b { display: block; margin-top: 4px; }
+  .doc-case-report .pay-calc-mode { margin: 0 0 6px; font-weight: 700; color: #7a5a12; }
+  .doc-case-report .pay-calc-final { margin: 4px 0 6px; padding: 6px 8px; background: #fff; border-radius: 8px; font-weight: 800; }
+  .doc-case-report .pay-review-list li { color: #9a3412; }
+  .doc-case-report .btn-paycalc-wb { margin-top: 8px; width: 100%; padding: 9px 12px; border-radius: 10px; border: 0; background: #1f6f54; color: #fff; font-weight: 800; font-size: 13px; cursor: pointer; }
+  .doc-case-report .btn-paycalc-wb.is-done { background: #c7d3cc; color: #34423b; cursor: default; }
+  .doc-case-report .pay-calc-done { margin: 6px 0 0; font-weight: 700; color: #14532d; }
+  .doc-case-report .pay-calc-notice { margin: 0 0 6px; font-weight: 700; color: #b42318; }
   .pay-calc-month {
     width: 100%;
     margin: 8px 0 12px;
@@ -3742,7 +3749,7 @@
               <div class="field">
                 <label>상담 성공 건수</label>
                 <input id="docConsultCount" type="text" inputmode="numeric" placeholder="0">
-                <p class="hint" id="docConsultHint">프로그램 등록 1건당 15,000원</p>
+                <p class="hint" id="docConsultHint">프로그램 등록 1건당 15,000원 (최진옥) · 7,500원 (이상민)</p>
               </div>
             </div>
             <div id="docCaseReport" class="doc-case-report" hidden></div>
@@ -8578,6 +8585,8 @@
   var rosterOlderOpen = {};
   var payCalcStaff = '';
   var payCalcBusy = false;
+  var payCalcPreview_ = null;
+  var payCalcWriteBusy = false;
   var docsBound = false;
   var docsWorkMode = 'pay';
   var payerDetailOpen = false;
@@ -8587,7 +8596,10 @@
   var ROLE_JOB = { instructor: '학원강사', promo: '광고선전', other: '기타 인적용역' };
   var ROLE_LABEL = { instructor: '강사', promo: '매니저·홍보', other: '기타 인적용역' };
   var DEFAULT_PAY_AMOUNT = 1000000;
-  var CONSULT_BONUS = 15000;
+  var CONSULT_BONUS = {
+    choi: 15000,
+    sangmin: 7500
+  };
   var CASE_RATES = {
     choi: {
       tiers: [[80, 35000], [120, 37000], [Infinity, 40000]],
@@ -9222,9 +9234,12 @@
     }
     return 0;
   }
+  function consultBonusOf(tab) {
+    return CONSULT_BONUS[tab] || 0;
+  }
   function payFromCases(tab, count, consults) {
     var base = count > 0 ? count * caseUnitPrice(tab, count) : 0;
-    var bonus = (consults || 0) * CONSULT_BONUS;
+    var bonus = (consults || 0) * consultBonusOf(tab);
     return base + bonus;
   }
   function consultCountOf() {
@@ -9243,9 +9258,10 @@
       else el.textContent = spec.hint;
     }
     if (hint) {
+      var cu = consultBonusOf(tab);
       hint.textContent = c > 0
-        ? c.toLocaleString('ko-KR') + '건 × ' + CONSULT_BONUS.toLocaleString('ko-KR') + '원'
-        : '프로그램 등록 1건당 15,000원';
+        ? c.toLocaleString('ko-KR') + '건 × ' + cu.toLocaleString('ko-KR') + '원'
+        : '프로그램 등록 1건당 ' + cu.toLocaleString('ko-KR') + '원';
     }
   }
   function syncCasePayUi() {
@@ -9492,26 +9508,55 @@
   }
   function clearPayCalcReport_() {
     var box = $('docCaseReport');
+    payCalcPreview_ = null;
+    payCalcWriteBusy = false;
     if (!box) return;
     box.innerHTML = '';
     box.hidden = true;
   }
-  function renderPayCalcReport_(res) {
+  function payCalcConsultCount_(res) {
+    if (!res) return 0;
+    if (res.consultCount != null) return parseCaseCount(res.consultCount);
+    if (res.consults != null) return parseCaseCount(res.consults);
+    return 0;
+  }
+  function renderPayCalcReport_(res, opts) {
+    opts = opts || {};
     var box = $('docCaseReport');
     if (!box) return;
+    var staffKey = opts.staffKey || payCalcStaff || staffTabOf();
     var days = (res && res.days) || [];
     var excluded = (res && res.excluded) || [];
+    var needsReview = (res && res.needsReview) || [];
     var count = res && res.count ? res.count : 0;
-    var unit = caseUnitPrice(payCalcStaff || staffTabOf(), count);
-    var html = '<b>날짜별 건수</b>';
+    var consults = payCalcConsultCount_(res);
+    var reviewCount = (res && res.needsReviewCount != null) ? parseCaseCount(res.needsReviewCount) : needsReview.length;
+    var unit = caseUnitPrice(staffKey, count);
+    var consultUnit = consultBonusOf(staffKey);
+    var caseAmount = count * unit;
+    var consultAmount = consults * consultUnit;
+    var gross = caseAmount + consultAmount;
+    var writeBackDone = !!opts.writeBackDone || !!(res && res.writeBack === true);
+    var html = '';
+    if (opts.notice) html += '<p class="pay-calc-notice">' + escHtml_(opts.notice) + '</p>';
+    if (!writeBackDone) html += '<p class="pay-calc-mode">미리보기 (읽기 전용) — 아직 시트에 표시하지 않았습니다.</p>';
+    html += '<b>날짜별 건수</b>';
     if (!days.length) html += '<p>이 달에 집계된 칸이 없습니다.</p>';
     else {
       html += '<ul>' + days.map(function (day) {
-        return '<li>' + payrollDateLabel_(day.date) + ' ' + (day.count || 0) + '건</li>';
+        var line = payrollDateLabel_(day.date) + ' ' + (day.count || 0) + '건';
+        if (day.consults > 0) line += ' · 상담+' + day.consults;
+        return '<li>' + escHtml_(line) + '</li>';
       }).join('') + '</ul>';
     }
-    html += '<p>단가 ' + (unit ? unit.toLocaleString('ko-KR') + '원' : '—') +
-      ' · 합계 ' + count + '건. 프로그램 등록 건수는 직접 입력한 뒤 저장하기를 누르세요.</p>';
+    html += '<b>확인 필요</b>';
+    if (!needsReview.length) html += '<p>확인 필요한 칸이 없습니다.</p>';
+    else {
+      html += '<ul class="pay-review-list">' + needsReview.map(function (row) {
+        var when = payrollDateLabel_(row.date) + (row.time ? ' ' + row.time : '');
+        return '<li>' + escHtml_(when + ' · ' + (row.kind || '확인 필요') + (row.text ? ' · ' + row.text : '')) + '</li>';
+      }).join('') + '</ul>';
+    }
     html += '<b>제외한 칸</b>';
     if (!excluded.length) html += '<p>제외한 칸이 없습니다.</p>';
     else {
@@ -9519,6 +9564,27 @@
         var when = payrollDateLabel_(row.date) + (row.time ? ' ' + row.time : '');
         return '<li>' + escHtml_(when + ' · ' + (row.kind || '') + (row.text ? ' · ' + row.text : '')) + '</li>';
       }).join('') + '</ul>';
+    }
+    html += '<b>최종 합계</b>';
+    html += '<p class="pay-calc-final">' + escHtml_(
+      '수업 ' + count + '건' + (unit ? ' × ' + unit.toLocaleString('ko-KR') + '원 = ' + caseAmount.toLocaleString('ko-KR') + '원' : '') +
+      ' · 상담등록 ' + consults + '건' + (consultUnit ? ' × ' + consultUnit.toLocaleString('ko-KR') + '원 = ' + consultAmount.toLocaleString('ko-KR') + '원' : '') +
+      ' · 세전 ' + gross.toLocaleString('ko-KR') + '원' +
+      (reviewCount ? ' · 확인 필요 ' + reviewCount + '건은 집계에서 뺐습니다' : '')
+    ) + '</p>';
+    html += '<p class="hint">규칙: 결석은 수업 건수에 포함합니다. 노쇼·취소·*** 등 기호/가림 칸·퇴근·휴가·공석·예약마감·비수업 일정은 제외합니다. 상담등록·평가등록은 상담 보너스 +1, 일반 평가·상담은 수업 0건으로 「확인 필요」에 올려 보너스 대상 여부를 확인합니다.</p>';
+    html += '<p class="hint">건수는 위 「4. 총 회원 건수」와 「상담 성공 건수」에 채워졌습니다. 상담 건수는 직접 고쳐도 됩니다.</p>';
+    if (writeBackDone) {
+      var info = (res && res.writeBackInfo) || {};
+      var done = '시트에 표시 완료';
+      if (info.colored != null) done += ' — 회차 칸 색상 ' + info.colored + '칸';
+      if (info.dayLines != null) done += ' · 날짜별 건수 ' + info.dayLines + '일';
+      if (info.summaryRow) done += ' · 최종 합계 ' + info.summaryRow + '행';
+      html += '<p class="pay-calc-done">' + escHtml_(done) + '</p>';
+      html += '<button type="button" class="btn-paycalc-wb is-done" disabled>시트 표시 완료</button>';
+    } else {
+      html += '<button type="button" class="btn-paycalc-wb" id="btnPayCalcWriteBack">시트에 표시 적용</button>';
+      html += '<p class="hint">눌러야만 시트에 반영됩니다. 회차 칸 배경색(연두=수업 · 금색=상담등록 · 주황=확인 필요), 각 날짜 취소/변경 줄 건수, 월 하단 최종 합계 1줄만 쓰고 이름·회차 글자는 바꾸지 않습니다.</p>';
     }
     box.innerHTML = html;
     box.hidden = false;
@@ -9535,6 +9601,8 @@
     }
     payCalcStaff = staffKey;
     payCalcBusy = false;
+    payCalcWriteBusy = false;
+    payCalcPreview_ = null;
     if ($('payCalcWho')) $('payCalcWho').textContent = STAFF[staffKey].name;
     if ($('payCalcMonth')) $('payCalcMonth').value = prevMonthValue();
     if ($('payCalcErr')) $('payCalcErr').hidden = true;
@@ -9563,15 +9631,50 @@
     if ($('docTaxYearMonth')) $('docTaxYearMonth').value = ym;
     $('docPayDate').value = lastDayOfMonth(ym);
     $('docCaseCount').value = String(res.count || 0);
-    if ($('docConsultCount')) $('docConsultCount').value = '';
+    var autoConsults = payCalcConsultCount_(res);
+    if ($('docConsultCount')) $('docConsultCount').value = autoConsults ? String(autoConsults) : '';
     if (!$('docPayDesc').value) $('docPayDesc').value = '수업 용역';
     var existing = findPay(d, docsSel, ym);
     docOrigin = existing ? { pid: docsSel, ym: ym, payerId: d.payerId } : null;
     applyCasePay();
     renderDocsMeta();
-    renderPayCalcReport_(res);
+    payCalcPreview_ = { staffKey: staffKey, ym: ym, res: res, writeBackDone: false };
+    renderPayCalcReport_(res, { staffKey: staffKey, ym: ym });
     setDocEditing(true);
-    flashToast('건수를 채웠습니다. 등록 건수를 입력한 뒤 저장하기를 누르세요');
+    flashToast('미리보기를 만들었습니다. 확인 후 「시트에 표시 적용」을 누르세요');
+  }
+  function applyPayCalcWriteBack_() {
+    var pv = payCalcPreview_;
+    if (!pv || pv.writeBackDone || payCalcWriteBusy) return;
+    var staffName = (STAFF[pv.staffKey] && STAFF[pv.staffKey].name) || pv.staffKey;
+    if (!confirm('「' + staffName + ' ' + pv.ym + '」 스케줄 시트에 급여 집계 표시를 적용할까요?\n\n' +
+      '· 회차 칸 배경색 (연두=수업 · 금색=상담등록 · 주황=확인 필요)\n' +
+      '· 날짜별 취소/변경 줄에 건수\n' +
+      '· 월 하단 최종 합계 1줄\n\n' +
+      '결석은 수업으로 포함하고, 노쇼·취소·*** 등 기호 칸은 제외합니다.\n' +
+      '일반 평가·상담은 수업 0건으로 확인 필요에 올립니다.\n' +
+      '이름·회차 글자는 바꾸지 않습니다.')) return;
+    if (!docsUnlocked() || !docsSessionPin) {
+      flashToast('세금 서류 잠금을 먼저 해제해 주세요');
+      return;
+    }
+    payCalcWriteBusy = true;
+    var btn = $('btnPayCalcWriteBack');
+    if (btn) { btn.disabled = true; btn.textContent = '시트에 표시하는 중...'; }
+    payrollRequest({ action: 'payrollCountCases', ym: pv.ym, staff: pv.staffKey, writeBack: true }, true).then(function (res) {
+      payCalcWriteBusy = false;
+      if (!res || res.ok === false) {
+        var message = (res && res.message) ? String(res.message) : '';
+        if (/unknown action/i.test(message)) message = '스케줄 집계 서버 기능이 아직 배포되지 않았습니다';
+        renderPayCalcReport_(pv.res, { staffKey: pv.staffKey, ym: pv.ym, notice: '시트에 표시하지 못했습니다: ' + (message || '오류') });
+        flashToast('시트에 표시하지 못했습니다');
+        return;
+      }
+      pv.writeBackDone = true;
+      pv.res = res;
+      renderPayCalcReport_(res, { staffKey: pv.staffKey, ym: pv.ym, writeBackDone: true });
+      flashToast('시트에 급여 집계 표시를 적용했습니다');
+    });
   }
   function runPayCalc() {
     if (payCalcBusy) return;
@@ -10224,6 +10327,7 @@
   function buildPrintHtml(peopleRows, payer, ym) {
     var body = peopleRows.map(function (r) {
       var person = viewPerson(r.person) || {};
+      var consultUnit = consultBonusOf(staffKeyOfPid_(person.id));
       return '<h2 style="font-size:16px;margin:18px 0 8px;">' + (person.name || '') + ' · ' + (ROLE_LABEL[person.role] || '') + '</h2>' +
         '<table><tbody>' +
         '<tr><th>주민등록번호</th><td>' + formatRrn(person.rrn) + '</td></tr>' +
@@ -10231,7 +10335,7 @@
         '<tr><th>업종</th><td>' + (person.job || '—') + '</td></tr>' +
         '<tr><th>지급연월</th><td>' + (r.pay.ym || '') + '</td></tr>' +
         (r.pay.cases ? '<tr><th>총 회원 건수</th><td>' + r.pay.cases + '건</td></tr>' : '') +
-        (r.pay.consults ? '<tr><th>상담 성공 건수</th><td>' + r.pay.consults + '건 × 15,000원</td></tr>' : '') +
+        (r.pay.consults ? '<tr><th>상담 성공 건수</th><td>' + r.pay.consults + '건 × ' + consultUnit.toLocaleString('ko-KR') + '원</td></tr>' : '') +
         '<tr><th>지급일</th><td>' + (r.pay.date || '') + '</td></tr>' +
         '<tr><th>지급내용</th><td>' + (r.pay.desc || '인적용역 대가') + '</td></tr>' +
         '<tr><th>지급액(세전)</th><td>' + fmtWon(r.pay.amount) + '</td></tr>' +
@@ -10478,7 +10582,7 @@
       cases: cases,
       caseUnit: unit,
       consults: consults,
-      consultUnit: consults > 0 ? CONSULT_BONUS : 0,
+      consultUnit: consults > 0 ? (CONSULT_BONUS[staffTabOf(d)] || 0) : 0,
       gross: gross,
       income: tax.income,
       local: tax.local,
@@ -10742,6 +10846,10 @@
     });
     $('docCaseCount').addEventListener('input', applyCasePay);
     $('docConsultCount').addEventListener('input', applyCasePay);
+    if ($('docCaseReport')) $('docCaseReport').addEventListener('click', function (e) {
+      var wb = e.target && e.target.closest ? e.target.closest('#btnPayCalcWriteBack') : null;
+      if (wb) applyPayCalcWriteBack_();
+    });
     $('docAmount').addEventListener('input', function () {
       var n = parseAmount(this.value);
       this.value = n ? n.toLocaleString('en-US') : '';
@@ -10906,6 +11014,8 @@
       var el = $(id);
       if (el) el.innerHTML = '';
     });
+    payCalcPreview_ = null;
+    payCalcWriteBusy = false;
     closePayslip_();
     clearPayslipSheets_();
   }
