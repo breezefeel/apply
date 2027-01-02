@@ -52,6 +52,13 @@ var PAYROLL_NON_CLASS_KEYWORDS_ = [
 /** 이름/회차에 이 말이 있으면 비수업 메모여도 수업 카운트로 인정한다. */
 var PAYROLL_CLASS_MARKERS_ = ['실장님', '체험단'];
 
+/** 회원이 아닌 메모 — 결석이 적혀 있어도 자동 제외한다 (2027-01-02). */
+var PAYROLL_NON_MEMBER_MEMOS_ = ['퇴근', '휴가', '공석', '예약마감'];
+
+/** 상담·평가 보너스 확인 라벨 (일반 평가·상담은 수업 0건, 보너스 대상 여부를 확인 필요로 분리) */
+var PAYROLL_REVIEW_EVAL_ = '평가(보너스 확인)';
+var PAYROLL_REVIEW_CONSULT_ = '상담(보너스 확인)';
+
 var PAYROLL_SUMMARY_PREFIX_ = '최종(';
 var PAYROLL_STATS_MARKER_ = '【월간 통계】';
 
@@ -121,11 +128,14 @@ function parseScheduleDate_(value, ym) {
   return '';
 }
 
+/** 실제 이름이 아닌 마스킹·기호 칸 (***·****·*·-·?·· 등) — 결석이 적혀도 카운트하지 않는다. */
 function payrollNameMasked_(name) {
-  var text = String(name || '').trim();
+  var text = String(name || '').replace(/\u00a0/g, ' ').trim();
   if (!text) return false;
-  if (/\*{2,}/.test(text)) return true;
-  if (/^[·•●*＊xX×\s]+$/.test(text)) return true;
+  if (/\*/.test(text)) return true;
+  if (payrollHasPhone_(text)) return false; // 전화번호만 있는 칸은 '이름 없음' 확인 필요로 남긴다
+  // 한글/영문 이름이 없이 기호·숫자만 있는 칸
+  if (!/[가-힣ㄱ-ㅎㅏ-ㅣA-Za-z]/.test(text)) return true;
   return false;
 }
 
@@ -161,11 +171,11 @@ function payrollSessionStatus_(sessionText) {
 }
 
 /**
- * 한 칸 분류 (확정 규칙 2027-01-02).
- *   count    : 수업 인정 — N/M 회차 · 회원정보(이름+전화번호) · 실장님 · 체험단
- *   consult  : 상담등록 — 수업 0, 상담 보너스 +1
- *   excluded : 취소·결석·노쇼 · 비수업 일정 키워드 · 일반 상담(미결제)
- *   review   : 위 어디에도 딱 안 떨어지는 애매한 칸 (needsReview)
+ * 한 칸 분류 (확정 규칙 2027-01-02 개정).
+ *   count    : 수업 인정 — N/M 회차 · 회원정보(이름+전화번호) · 실장님 · 체험단 · 결석(실제 이름이 있는 칸)
+ *   consult  : 상담등록·상담 등록·상담완료·등록·평가등록·평가 등록 — 수업 0, 상담 보너스 +1
+ *   excluded : 취소·노쇼 · 마스킹/기호 칸(*** 등) · 비회원 메모(퇴근·휴가·공석·예약마감) · 비수업 일정 키워드
+ *   review   : 일반 평가·상담(보너스 확인) · 위 어디에도 딱 안 떨어지는 애매한 칸 (needsReview)
  *   empty / ditto(〃) / number(숫자만)
  */
 function payrollClassifySlot_(name, session) {
@@ -176,12 +186,22 @@ function payrollClassifySlot_(name, session) {
   if (/^\d+$/.test(nameText) && !sessionText) return { type: 'number' };
   var blob = (nameText + ' ' + sessionText).trim();
   var compact = blob.replace(/\s+/g, '');
-  // 상담등록: '상담'과 '등록'이 함께 있으면 명확한 등록 표기 (상담 등록 · 상담완료·등록)
-  if (blob.indexOf('상담') >= 0 && blob.indexOf('등록') >= 0) {
-    return { type: 'consult', kind: '상담등록' };
+  // 0) 실제 이름이 아닌 마스킹/기호 칸 — 결석이 적혀 있어도 자동 제외
+  if (nameText && payrollNameMasked_(nameText)) return { type: 'excluded', kind: '이름 가림' };
+  // 0-1) 비회원 메모(퇴근·휴가·공석·예약마감) — 결석이 적혀 있어도 제외
+  var nm;
+  for (nm = 0; nm < PAYROLL_NON_MEMBER_MEMOS_.length; nm++) {
+    if (compact.indexOf(PAYROLL_NON_MEMBER_MEMOS_[nm]) >= 0) {
+      return { type: 'excluded', kind: '비회원 메모', keyword: PAYROLL_NON_MEMBER_MEMOS_[nm] };
+    }
   }
+  // 1) 상담등록·평가등록: '상담' 또는 '평가'와 '등록'이 함께 있으면 명확한 등록 표기
+  //    (상담등록 · 상담 등록 · 상담완료·등록 · 평가등록 · 평가 등록)
+  if (blob.indexOf('등록') >= 0 && (blob.indexOf('상담') >= 0 || blob.indexOf('평가') >= 0)) {
+    return { type: 'consult', kind: blob.indexOf('평가') >= 0 && blob.indexOf('상담') < 0 ? '평가등록' : '상담등록' };
+  }
+  // 2) 자동 제외 — 노쇼·취소 · 비수업 일정 키워드(완료여도 제외)
   if (/노\s*쇼/.test(blob)) return { type: 'excluded', kind: '노쇼' };
-  if (blob.indexOf('결석') >= 0) return { type: 'excluded', kind: '결석' };
   if (blob.indexOf('취소') >= 0) return { type: 'excluded', kind: '취소' };
   var k;
   for (k = 0; k < PAYROLL_NON_CLASS_KEYWORDS_.length; k++) {
@@ -189,13 +209,22 @@ function payrollClassifySlot_(name, session) {
       return { type: 'excluded', kind: '비수업', keyword: PAYROLL_NON_CLASS_KEYWORDS_[k] };
     }
   }
-  if (blob.indexOf('상담') >= 0) return { type: 'excluded', kind: '상담' };
+  // 3) 결석 — 수업 인정 (단, 실제 이름이 있는 칸만. 이름 칸에 '결석'만 적힌 경우는 제외)
+  if (blob.indexOf('결석') >= 0) {
+    var absentKey = payrollPersonKey_(nameText).replace(/\s+/g, '');
+    if (!absentKey || /^(결석|출석|취소|노쇼|완료)$/.test(absentKey)) {
+      return { type: 'excluded', kind: '결석' };
+    }
+    return { type: 'count', kind: '결석' };
+  }
+  // 4) 일반 평가·상담 — 수업 0건, 보너스 대상 여부를 확인 필요로 분리
+  if (blob.indexOf('평가') >= 0) return { type: 'review', kind: PAYROLL_REVIEW_EVAL_ };
+  if (blob.indexOf('상담') >= 0) return { type: 'review', kind: PAYROLL_REVIEW_CONSULT_ };
   for (k = 0; k < PAYROLL_CLASS_MARKERS_.length; k++) {
     if (compact.indexOf(PAYROLL_CLASS_MARKERS_[k]) >= 0) {
       return { type: 'count', kind: PAYROLL_CLASS_MARKERS_[k] };
     }
   }
-  if (payrollNameMasked_(nameText)) return { type: 'review', kind: '이름 가림' };
   var hasRatio = /\d+\s*\/\s*\d+/.test(sessionText);
   var personKey = payrollPersonKey_(nameText);
   var hasName = !!personKey && !/^\d+$/.test(personKey);
@@ -248,7 +277,7 @@ function payrollPushReview_(needsReview, slot, kind, date, reason) {
 /**
  * 하루치 강사 칸 집계.
  * - 최진옥: 연속 두 칸(〃·같은 이름·30분 간격) 페어 = 1건. 페어가 아닌 1칸 단독은
- *   실장님·체험단만 인정하고 일반 회원 1칸은 needsReview('1칸 단독')로 분리한다.
+ *   실장님·체험단·결석만 인정하고 일반 회원 1칸은 needsReview('1칸 단독')로 분리한다.
  * - 이상민: 한 칸 = 1건 (〃·숫자만 칸은 건너뜀).
  */
 function countPayrollSlots_(slots, staff, date) {
@@ -351,7 +380,8 @@ function countPayrollSlots_(slots, staff, date) {
       if (!second) {
         var only = firstCls;
         if (only.type === 'count') {
-          if (only.kind === '실장님' || only.kind === '체험단') {
+          // 1칸 단독이라도 실장님·체험단·결석은 수업 1건으로 인정한다 (결석 카운트 포함)
+          if (only.kind === '실장님' || only.kind === '체험단' || only.kind === '결석') {
             count += 1;
             markUnit(members, 'count');
           } else {

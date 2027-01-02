@@ -26,7 +26,8 @@ function slot(time, name, session) {
   return { time: time, name: name, session: session || '' };
 }
 
-// 최진옥: 2칸 페어 = 1건, 1칸 단독(일반 회원)은 확인 필요, 상담등록은 상담 +1, 상담·노쇼·결석·취소는 제외
+// 최진옥: 2칸 페어 = 1건, 1칸 단독(일반 회원)은 확인 필요, 상담등록은 상담 +1,
+// 결석은 수업 포함, 노쇼·취소·기호 칸(****)은 제외, 일반 상담은 확인 필요
 const choiSlots = [
   slot('10:00', '회원A\n010-1111-2222', ''),
   slot('10:30', '〃', '〃'),
@@ -45,12 +46,12 @@ const choiSlots = [
   slot('17:00', '회원E\n010-5555-6666', '')
 ];
 const choi = api.countPayrollSlots_(choiSlots, 'choi', '2026-11-02');
-assert.strictEqual(choi.count, 3, '최진옥: 회원A 페어·회원B 페어·체험단 페어 = 3건');
+assert.strictEqual(choi.count, 4, '최진옥: 회원A 페어·회원B 페어·체험단 페어·회원D 결석 페어 = 4건');
 assert.strictEqual(choi.consults, 0);
 assert.deepStrictEqual(choi.excluded.map(function (row) { return row.kind; }), [
-  '상담', '노쇼', '결석', '취소'
+  '이름 가림', '노쇼', '취소'
 ]);
-assert.ok(choi.needsReview.some(function (row) { return row.kind === '이름 가림'; }));
+assert.ok(choi.needsReview.some(function (row) { return row.kind === '상담(보너스 확인)'; }), '일반 상담은 확인 필요');
 assert.ok(choi.needsReview.some(function (row) { return row.kind === '1칸 단독'; }));
 
 // 이상민: 한 칸 = 1건 (〃·숫자는 따로 세지 않음)
@@ -67,12 +68,14 @@ const sangminSlots = [
   slot('16:00', '12', '')
 ];
 const sangmin = api.countPayrollSlots_(sangminSlots, 'sangmin', '2026-11-02');
-assert.strictEqual(sangmin.count, 3, '이상민: 회원A·회원B·회원C = 3건');
+assert.strictEqual(sangmin.count, 4, '이상민: 회원A·회원B·회원C + 회원D 결석 = 4건');
 assert.strictEqual(sangmin.consults, 1, '상담등록 1건 → 상담 +1');
-assert.ok(sangmin.excluded.some(function (row) { return row.kind === '상담'; }));
+assert.ok(!sangmin.excluded.some(function (row) { return row.kind === '상담'; }), '일반 상담은 제외가 아니라 확인 필요');
+assert.ok(sangmin.needsReview.some(function (row) { return row.kind === '상담(보너스 확인)'; }));
+assert.ok(sangmin.excluded.some(function (row) { return row.kind === '이름 가림'; }), '**** 칸은 자동 제외');
+assert.ok(!sangmin.needsReview.some(function (row) { return row.kind === '이름 가림'; }));
 assert.ok(sangmin.excluded.some(function (row) { return row.kind === '노쇼'; }));
-assert.ok(sangmin.excluded.some(function (row) { return row.kind === '결석'; }));
-assert.ok(sangmin.needsReview.some(function (row) { return row.kind === '이름 가림'; }));
+assert.ok(!sangmin.excluded.some(function (row) { return row.kind === '결석'; }), '결석은 제외가 아니라 수업 카운트');
 assert.ok(!sangmin.excluded.some(function (row) { return row.text === '〃'; }));
 
 const emptySession = api.countPayrollSlots_([
@@ -124,15 +127,17 @@ assert.deepStrictEqual(fromGrid.days, [
   { date: '2026-11-02', count: 1, consults: 0 },
   { date: '2026-11-03', count: 1, consults: 1 }
 ]);
-assert.ok(fromGrid.excluded.some(function (row) {
-  return row.date === '2026-11-02' && row.kind === '상담';
-}));
+assert.ok(fromGrid.needsReview.some(function (row) {
+  return row.date === '2026-11-02' && row.kind === '상담(보너스 확인)';
+}), '일반 상담은 확인 필요로 보고');
+assert.ok(!fromGrid.excluded.some(function (row) { return row.kind === '상담'; }));
 assert.deepStrictEqual(fromGrid.cancelRows, [7]);
 assert.ok(fromGrid.final.summaryText.indexOf('수업 2건 · 상담등록 1건') >= 0);
 
 const sangminGrid = api.payrollCountFromGrid_(sampleGrid(), '2026-11', 'sangmin');
 assert.strictEqual(sangminGrid.count, 3, '이상민: 회원C, 회원D, 체험단 = 3건');
-assert.ok(sangminGrid.needsReview.some(function (row) { return row.kind === '이름 가림'; }));
+assert.ok(sangminGrid.excluded.some(function (row) { return row.kind === '이름 가림'; }), '**** 칸은 제외');
+assert.ok(!sangminGrid.needsReview.some(function (row) { return row.kind === '이름 가림'; }));
 assert.ok(sangminGrid.excluded.some(function (row) { return row.kind === '노쇼'; }));
 
 function novemberTabWithNextMonth() {

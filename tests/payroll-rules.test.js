@@ -23,7 +23,7 @@ const api = new Function(
 function cls(name, session) {
   return api.payrollClassifySlot_(name, session);
 }
-// 수업 인정 — N/M 회차 · 회원정보(이름+전화번호) · 실장님 · 체험단
+// 수업 인정 — N/M 회차 · 회원정보(이름+전화번호) · 실장님 · 체험단 · 결석(실제 이름 칸)
 assert.strictEqual(cls('안성희\n010-2078-9617', '32/38').type, 'count');
 assert.strictEqual(cls('안성희\n010-2078-9617', '32/38').kind, '회차');
 assert.strictEqual(cls('김현지\n010-8249-6575', '').type, 'count', '이름+전화번호만 있어도 수업 인정');
@@ -35,11 +35,32 @@ assert.strictEqual(cls('박정민\n010-9920-4342', '체험단').type, 'count', '
 assert.strictEqual(cls('체험단', '').type, 'count');
 assert.strictEqual(cls('황신재 /010-8288-1933', '체험단').kind, '체험단');
 
-// 자동 제외 — 취소·결석·노쇼 + 비수업 일정(완료여도 무조건) + 일반 상담
+// 자동 제외 — 취소·노쇼 + 마스킹/기호 칸 + 비회원 메모 + 비수업 일정(완료여도 무조건)
 assert.strictEqual(cls('회원', '취소').type, 'excluded');
-assert.strictEqual(cls('회원', '결석').type, 'excluded');
 assert.strictEqual(cls('회원', '노쇼').type, 'excluded');
 assert.strictEqual(cls('회원', '노 쇼').kind, '노쇼');
+assert.strictEqual(cls('김채영', '노쇼').type, 'excluded', '노쇼는 카운트하지 않는다');
+assert.strictEqual(cls('김채영', '노쇼').kind, '노쇼');
+// 결석 — 실제 이름이 있는 칸은 수업 인정
+const absent = cls('김한', '결석');
+assert.strictEqual(absent.type, 'count', '결석은 수업 카운트에 포함한다');
+assert.strictEqual(absent.kind, '결석');
+assert.strictEqual(cls('회원', '결석').type, 'count');
+assert.strictEqual(cls('결석', '').type, 'excluded', '이름 칸에 결석만 적힌 칸은 제외');
+// 마스킹/기호 칸 — 결석이 적혀 있어도 자동 제외
+['***', '****', '*', '-', '?', '·', '※'].forEach(function (sym) {
+  const c = cls(sym, '결석');
+  assert.strictEqual(c.type, 'excluded', sym + ' + 결석 → 자동 제외');
+  assert.strictEqual(c.kind, '이름 가림');
+  assert.strictEqual(cls(sym, '').type, 'excluded', sym + ' 단독 → 자동 제외');
+});
+// 비회원 메모 — 결석이 적혀 있어도 제외
+['퇴근', '휴가', '공석', '예약마감'].forEach(function (memo) {
+  const c = cls(memo, '결석');
+  assert.strictEqual(c.type, 'excluded', memo + ' + 결석 → 자동 제외');
+  assert.strictEqual(c.kind, '비회원 메모');
+  assert.strictEqual(c.keyword, memo);
+});
 const dental = cls('연세이도치과예약', '완료');
 assert.strictEqual(dental.type, 'excluded', '연세이도치과예약 완료 → 무조건 제외');
 assert.strictEqual(dental.kind, '비수업');
@@ -51,16 +72,25 @@ assert.strictEqual(water.keyword, '정수기');
   assert.strictEqual(cls(kw + ' 일정', '완료').type, 'excluded', kw + ' 키워드는 제외');
 });
 const plainConsult = cls('이효순\n010-5310-5695', '상담');
-assert.strictEqual(plainConsult.type, 'excluded', '일반 상담(미결제)은 수업 카운트 0 · 보너스 0');
-assert.strictEqual(plainConsult.kind, '상담');
+assert.strictEqual(plainConsult.type, 'review', '일반 상담은 수업 0건 · 확인 필요로 분리');
+assert.strictEqual(plainConsult.kind, '상담(보너스 확인)');
+const plainEval = cls('박명옥', '평가');
+assert.strictEqual(plainEval.type, 'review', '일반 평가는 수업 0건 · 확인 필요로 분리');
+assert.strictEqual(plainEval.kind, '평가(보너스 확인)');
 const noShowConsult = api.countPayrollSlots_([{ time: '12:00', name: '이바다', session: '상담' }], 'sangmin', '2026-11-24');
-assert.strictEqual(noShowConsult.count, 0);
-assert.strictEqual(noShowConsult.consults, 0);
+assert.strictEqual(noShowConsult.count, 0, '일반 상담은 수업 0건');
+assert.strictEqual(noShowConsult.consults, 0, '일반 상담은 보너스도 자동 0');
+assert.strictEqual(noShowConsult.needsReview.length, 1, '일반 상담은 확인 필요 목록에 올린다');
+assert.strictEqual(noShowConsult.needsReview[0].kind, '상담(보너스 확인)');
+const plainEvalSangmin = api.countPayrollSlots_([{ time: '14:00', name: '박명옥', session: '평가' }], 'sangmin', '2026-12-03');
+assert.strictEqual(plainEvalSangmin.count, 0, '일반 평가는 수업 0건');
+assert.strictEqual(plainEvalSangmin.consults, 0);
+assert.strictEqual(plainEvalSangmin.needsReview[0].kind, '평가(보너스 확인)');
 
-// 상담등록 — 수업 0, 상담 보너스 +1
-['상담등록', '상담 등록', '상담완료·등록', '상담 등록 완료'].forEach(function (label) {
+// 상담등록·평가등록 — 수업 0, 상담 보너스 +1
+['상담등록', '상담 등록', '상담완료·등록', '상담 등록 완료', '평가등록', '평가 등록'].forEach(function (label) {
   const c = cls('이상담\n010-2222-3333', label);
-  assert.strictEqual(c.type, 'consult', label + ' → 상담등록');
+  assert.strictEqual(c.type, 'consult', label + ' → 상담 보너스 +1');
 });
 const consultOnly = api.countPayrollSlots_([
   { time: '11:00', name: '이상담\n010-2222-3333', session: '상담등록' },
@@ -79,8 +109,10 @@ assert.strictEqual(cls('메모만', '완료').type, 'review', '완료만 적힌 
 assert.strictEqual(cls('메모만', '완료').kind, '완료만 있음');
 assert.strictEqual(cls('홍길동', '').type, 'review', '회차·전화번호 없는 단순 메모');
 assert.strictEqual(cls('홍길동', '').kind, '회차 없음');
+assert.strictEqual(cls('****', '').type, 'excluded', '이름 가림 칸은 제외');
 assert.strictEqual(cls('****', '').kind, '이름 가림');
-assert.strictEqual(cls('박명옥\n010-6422-9895', '평가').kind, '회차 표기');
+assert.strictEqual(cls('박명옥\n010-6422-9895', '평가').type, 'review');
+assert.strictEqual(cls('박명옥\n010-6422-9895', '평가').kind, '평가(보너스 확인)');
 assert.strictEqual(cls('인디바', '완료').type, 'review');
 assert.strictEqual(cls('***', '결석').type, 'excluded', '이름이 가려져도 결석은 제외');
 assert.strictEqual(cls('010-1234-5678', '').kind, '이름 없음');
@@ -111,6 +143,41 @@ const choiShiljangPair = api.countPayrollSlots_([
   { time: '18:30', name: '실장님', session: '완료' }
 ], 'choi', '2026-12-21');
 assert.strictEqual(choiShiljangPair.count, 1, '실장님 2칸은 한 건');
+// 최진옥: 결석 + 〃 2칸 페어 = 1건 (김한 결석 예시)
+const choiAbsentPair = api.countPayrollSlots_([
+  { time: '16:00', name: '김한', session: '결석' },
+  { time: '16:30', name: '김한', session: '〃' }
+], 'choi', '2026-12-03');
+assert.strictEqual(choiAbsentPair.count, 1, '최진옥 결석 2칸 페어 = 1건');
+assert.strictEqual(choiAbsentPair.excluded.length, 0);
+const choiAbsentDitto = api.countPayrollSlots_([
+  { time: '16:00', name: '김한', session: '결석' },
+  { time: '16:30', name: '〃', session: '〃' }
+], 'choi', '2026-12-03');
+assert.strictEqual(choiAbsentDitto.count, 1, '최진옥 결석 + 〃 2칸 페어 = 1건');
+const choiAbsentSingle = api.countPayrollSlots_([
+  { time: '11:00', name: '이소연\n010-8277-0714', session: '결석' }
+], 'choi', '2026-12-31');
+assert.strictEqual(choiAbsentSingle.count, 1, '최진옥 1칸 단독 결석도 수업 1건');
+assert.strictEqual(choiAbsentSingle.needsReview.length, 0);
+const choiMaskedAbsent = api.countPayrollSlots_([
+  { time: '16:00', name: '***', session: '결석' },
+  { time: '16:30', name: '***', session: '〃' }
+], 'choi', '2026-12-03');
+assert.strictEqual(choiMaskedAbsent.count, 0, '*** 결석은 최진옥도 카운트하지 않는다');
+assert.strictEqual(choiMaskedAbsent.excluded.length, 1);
+assert.strictEqual(choiMaskedAbsent.excluded[0].kind, '이름 가림');
+// 이상민: 김채영 노쇼 2칸 모두 0건, *** 결석 0건
+const sangminNoShow = api.countPayrollSlots_([
+  { time: '14:00', name: '김채영', session: '노쇼' },
+  { time: '14:30', name: '김채영', session: '노쇼' },
+  { time: '15:00', name: '***', session: '결석' }
+], 'sangmin', '2026-12-03');
+assert.strictEqual(sangminNoShow.count, 0, '노쇼·*** 결석 모두 0건');
+assert.strictEqual(sangminNoShow.consults, 0);
+assert.strictEqual(sangminNoShow.excluded.filter(function (r) { return r.kind === '노쇼'; }).length, 2);
+assert.strictEqual(sangminNoShow.excluded.filter(function (r) { return r.kind === '이름 가림'; }).length, 1);
+assert.strictEqual(sangminNoShow.needsReview.length, 0);
 
 // 이상민 1칸 = 1건
 const sangminOne = api.countPayrollSlots_([
@@ -473,6 +540,11 @@ assert.ok(receipt.indexOf('btnPayCalcWriteBack') >= 0);
 assert.ok(receipt.indexOf('시트에 표시 적용') >= 0);
 assert.ok(receipt.indexOf('시트에 표시 완료') >= 0);
 assert.ok(receipt.indexOf('<b>확인 필요</b>') >= 0, '확인 필요 섹션');
+assert.ok(receipt.indexOf('결석은 수업 건수에 포함합니다') >= 0, '결석 포함 규칙 문구');
+assert.ok(receipt.indexOf('노쇼·취소·*** 등 기호/가림 칸') >= 0, '노쇼·기호 칸 제외 규칙 문구');
+assert.ok(receipt.indexOf('상담등록·평가등록은 상담 보너스 +1') >= 0, '평가등록 보너스 문구');
+assert.ok(receipt.indexOf('일반 평가·상담은 수업 0건으로 「확인 필요」') >= 0, '일반 평가·상담 확인 필요 문구');
+assert.ok(receipt.indexOf('결석은 수업으로 포함하고, 노쇼·취소·*** 등 기호 칸은 제외합니다.') >= 0, '적용 확인창 규칙 문구');
 assert.ok(receipt.indexOf('<b>최종 합계</b>') >= 0, '최종 합계 섹션');
 assert.ok(receipt.indexOf('미리보기 (읽기 전용)') >= 0, '기본은 미리보기');
 assert.ok(receipt.indexOf('consultBonusOf(staffKey)') >= 0, '미리보기 합계도 강사별 상담 단가');
