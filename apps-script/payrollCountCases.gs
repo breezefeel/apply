@@ -101,6 +101,17 @@ function payrollCellText_(value) {
   return String(value).replace(/\u00a0/g, ' ').trim();
 }
 
+/**
+ * 회차 칸 텍스트 — 시트가 '1/8'·'2/16' 같은 회차를 날짜(Date, m/d 서식)로 저장한 칸은
+ * 원래 표기대로 'M/D' 문자열로 되돌린다. (getValues()는 날짜 칸을 Date로 준다)
+ */
+function payrollSessionCellText_(value) {
+  if (Object.prototype.toString.call(value) === '[object Date]' && !isNaN(value.getTime())) {
+    return (value.getMonth() + 1) + '/' + value.getDate();
+  }
+  return payrollCellText_(value);
+}
+
 function payrollTimeMinutes_(text) {
   var match = String(text || '').trim().match(/^(\d{1,2})\s*:\s*(\d{2})/);
   if (!match) return null;
@@ -576,7 +587,7 @@ function parsePayrollScheduleGrid_(values, ym) {
       for (r = headerRow + 1; r < block.end; r++) {
         var dataRow = values[r] || [];
         var name = payrollCellText_(dataRow[column.nameCol]);
-        var session = column.sessionCol >= 0 ? payrollCellText_(dataRow[column.sessionCol]) : '';
+        var session = column.sessionCol >= 0 ? payrollSessionCellText_(dataRow[column.sessionCol]) : '';
         if (!name && !session) continue;
         if (name.indexOf('취소/변경') >= 0) continue;
         var time = rowTimes[r + 1] || payrollCellText_(dataRow[timeCol]);
